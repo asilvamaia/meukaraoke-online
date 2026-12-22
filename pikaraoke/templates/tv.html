@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <title>TV — {{ room_name }} ({{ room_code }}) | {{ site_title }}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="google-adsense-account" content="ca-pub-5682749388736378">
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5682749388736378"
+     crossorigin="anonymous"></script>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/microphone.png') }}">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap">
   <link rel="stylesheet" href="{{ url_for('static', filename='bulma.min.css') }}">
@@ -251,6 +254,15 @@
       letter-spacing: 0.08em;
       text-transform: uppercase;
     }
+    #tv-idle-ad-wrap {
+      margin-top: 1.5rem;
+      width: min(728px, 82vw);
+      min-height: 90px;
+      pointer-events: auto;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
   </style>
 </head>
 <body>
@@ -273,6 +285,19 @@
       <span id="tv-participants-count">{{ snapshot.room.participants_count }}</span>&nbsp;na festa
     </span>
     <div id="tv-podium"></div>
+    {% if adsense_tv_idle_slot %}
+    <div id="tv-idle-ad-wrap" aria-label="Publicidade">
+      <ins class="adsbygoogle"
+           style="display:block;width:100%;max-width:728px;height:90px"
+           data-ad-client="ca-pub-5682749388736378"
+           data-ad-slot="{{ adsense_tv_idle_slot }}"
+           data-ad-format="horizontal"
+           data-full-width-responsive="true"></ins>
+      <script nonce="{{ csp_nonce }}">
+        (adsbygoogle = window.adsbygoogle || []).push({});
+      </script>
+    </div>
+    {% endif %}
   </div>
 
   <div id="top-overlay">

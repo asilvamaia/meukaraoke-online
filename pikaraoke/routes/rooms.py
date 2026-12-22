@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from flask import (
@@ -210,6 +211,7 @@ def tv_view(code: str):
             snapshot=snapshot,
             bg_videos=bg_videos,
             host_claim_code=host_claim_code,
+            adsense_tv_idle_slot=os.environ.get("ADSENSE_TV_IDLE_SLOT", "").strip(),
         )
     )
     if auto_paired_token:
