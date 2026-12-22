@@ -713,7 +713,7 @@ def api_update_preferences(code: str):
             prefs.score_mode = body["score_mode"]
             prefs.disable_score = body["score_mode"] == "off"
         if "bg_video_choice" in body:
-            prefs.bg_video_choice = sanitize_text(str(body["bg_video_choice"]), 64) or "night_sea.mp4"
+            prefs.bg_video_choice = sanitize_text(str(body["bg_video_choice"]), 64) or "palco_lilas_dourado"
         if "theme" in body and body["theme"] in ("dark", "light"):
             prefs.theme = body["theme"]
         for pf in ("low_score_phrases", "mid_score_phrases", "high_score_phrases"):
