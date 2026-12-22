@@ -146,6 +146,27 @@
   }
   .mko-tab-pane { display: none; }
   .mko-tab-pane.is-active { display: block; }
+  #share-modal {
+    z-index: 120;
+    padding: 0.75rem;
+  }
+  #share-modal .modal-content {
+    width: 100%;
+    max-width: 460px;
+    max-height: calc(100dvh - 1.5rem);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    margin: 0 auto;
+    position: relative;
+  }
+  .mko-modal-sticky-footer {
+    position: sticky;
+    bottom: -1.25rem;
+    background: var(--bulma-scheme-main);
+    padding: 0.75rem 0 0.25rem;
+    margin-top: 0.75rem;
+    border-top: 1px solid var(--bulma-border-weak);
+  }
 </style>
 {% endblock %}
 
@@ -440,12 +461,13 @@
 <!-- Share QR Code / Welcome Modal -->
 <div id="share-modal" class="modal {% if is_new_party %}is-active{% endif %}">
   <div class="modal-background" data-close-modal="share-modal"></div>
-  <div class="modal-content box p-5 has-text-centered" style="max-width: 460px;">
-    <h3 class="title is-4 mb-2">{% if is_new_party %}Festa Criada! 🎉{% else %}Convidar para a Festa{% endif %}</h3>
-    <p class="is-size-7 has-text-grey-light mb-3">Compartilhe o QR Code ou código abaixo para os convidados escolherem músicas:</p>
-    <img src="{{ url_for('public.room_qrcode', code=room_code) }}" alt="QR Code" style="width: 190px; height: 190px; background: #fff; padding: 8px; border-radius: 10px;" class="mb-3">
-    <div class="is-size-3 mko-code-badge has-text-success mb-2">{{ room_code }}</div>
-    <p class="is-size-7 mb-3"><code>{{ join_url }}</code></p>
+  <div class="modal-content box p-4 p-5-tablet has-text-centered">
+    <button type="button" class="delete is-medium" aria-label="Fechar" data-close-modal="share-modal" style="position: absolute; top: 0.85rem; right: 0.85rem;"></button>
+    <h3 class="title is-4 mb-1">{% if is_new_party %}Festa Criada! 🎉{% else %}Convidar para a Festa{% endif %}</h3>
+    <p class="is-size-7 has-text-grey-light mb-2">Compartilhe o QR Code ou código abaixo para os convidados:</p>
+    <img src="{{ url_for('public.room_qrcode', code=room_code) }}" alt="QR Code" style="width: 148px; height: 148px; background: #fff; padding: 6px; border-radius: 10px;" class="mb-2">
+    <div class="is-size-3 mko-code-badge has-text-success mb-1">{{ room_code }}</div>
+    <p class="is-size-7 mb-2"><code>{{ join_url }}</code></p>
     <div class="buttons is-centered are-small mb-3">
       <button type="button" id="btn-copy-link" class="button is-link is-light" data-url="{{ join_url }}">
         <span class="icon"><i class="ph ph-copy"></i></span>
@@ -458,32 +480,33 @@
     </div>
 
     {% if tv_pin %}
-    <div class="notification is-info is-light is-size-7 has-text-left mb-3">
+    <div class="notification is-info is-light is-size-7 has-text-left py-2 px-3 mb-2">
       <strong><i class="ph ph-television"></i> Abrir no Telão / Smart TV:</strong><br>
       Acesse <code>{{ tv_url.rsplit('/', 1)[0] }}</code> na TV e informe:<br>
-      Código da Festa: <strong class="mko-code-badge">{{ room_code }}</strong> &bull;
+      Código: <strong class="mko-code-badge">{{ room_code }}</strong> &bull;
       PIN da TV: <strong class="mko-code-badge">{{ tv_pin }}</strong>
     </div>
     {% endif %}
 
     {% if recovery_token %}
-    <div class="notification is-warning is-light is-size-7 has-text-left mb-3">
-      <strong>👑 Código de Anfitrião (para controlar pelo celular):</strong><br>
-      <span class="tag is-warning is-medium mko-code-badge mt-1">{{ recovery_token }}</span>
-      <p class="mt-1">Se você abriu a festa na TV, leia o QR Code no celular, abra a aba <strong>Anfitrião</strong> e digite este código.</p>
+    <div class="notification is-warning is-light is-size-7 has-text-left py-2 px-3 mb-2">
+      <strong>👑 Código de Anfitrião:</strong>
+      <span class="tag is-warning mko-code-badge ml-1">{{ recovery_token }}</span>
+      <p class="mt-1">Guarde para recuperar o controle de anfitrião em outro celular.</p>
     </div>
     {% endif %}
 
-    <div class="buttons is-centered">
+    <div class="mko-modal-sticky-footer">
+      <button type="button" class="button is-success is-medium is-fullwidth has-text-weight-bold mb-2" data-close-modal="share-modal">
+        <span class="icon"><i class="ph ph-magnifying-glass"></i></span>
+        <span>Começar a escolher músicas</span>
+      </button>
       {% if snapshot.me.role == 'host' %}
-      <a href="{{ url_for('rooms.tv_view', code=room_code) }}" class="button is-info is-fullwidth mb-2 has-text-weight-bold">
+      <a href="{{ url_for('rooms.tv_view', code=room_code) }}" class="button is-info is-light is-small is-fullwidth">
         <span class="icon"><i class="ph ph-television"></i></span>
-        <span>Abrir Tela da TV agora</span>
+        <span>Abrir Tela da TV neste aparelho</span>
       </a>
       {% endif %}
-      <button type="button" class="button is-success is-fullwidth" data-close-modal="share-modal">
-        Começar a escolher músicas
-      </button>
     </div>
   </div>
 </div>
