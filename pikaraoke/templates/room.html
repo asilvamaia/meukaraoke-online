@@ -223,17 +223,6 @@
           </div>
         </div>
       </form>
-
-      <div class="genre-strip mt-3">
-        <button type="button" class="button is-small is-rounded is-primary genre-chip" data-genre="" data-query="">
-          Todos
-        </button>
-        {% for g in genres %}
-        <button type="button" class="button is-small is-rounded is-dark genre-chip" data-genre="{{ g.id }}" data-query="">
-          {{ g.label }}
-        </button>
-        {% endfor %}
-      </div>
     </div>
 
     <div id="search-quota-warning" class="notification is-warning is-light py-2 px-3 is-size-7" style="display: none;"></div>

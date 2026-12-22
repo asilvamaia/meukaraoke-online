@@ -406,17 +406,9 @@
   const btnSearchYt = document.getElementById("btn-search-youtube");
   if (btnSearchYt) {
     btnSearchYt.addEventListener("click", () => {
-      runSearch(document.getElementById("search-input").value.trim(), activeGenre, "youtube");
+      runSearch(document.getElementById("search-input").value.trim(), "", "youtube");
     });
   }
-
-  document.querySelectorAll(".genre-chip").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      document.querySelectorAll(".genre-chip").forEach((c) => c.classList.replace("is-primary", "is-dark"));
-      chip.classList.replace("is-dark", "is-primary");
-      runSearch(document.getElementById("search-input").value.trim(), chip.dataset.genre || "", "catalog");
-    });
-  });
 
   // Update enqueue/fav button video_id when user switches version dropdown
   document.addEventListener("change", (e) => {
