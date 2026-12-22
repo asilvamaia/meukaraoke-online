@@ -25,11 +25,14 @@ def _env_int(name: str, default: int) -> int:
 
 
 def _normalize_database_url(url: str) -> str:
-    """Normalize postgres:// URLs to SQLAlchemy psycopg v3 dialect."""
+    """Normalize postgres:// URLs to SQLAlchemy psycopg v3 dialect and sslmode."""
     if url.startswith("postgres://"):
-        return "postgresql+psycopg://" + url[len("postgres://") :]
-    if url.startswith("postgresql://") and "+psycopg" not in url:
-        return "postgresql+psycopg://" + url[len("postgresql://") :]
+        url = "postgresql+psycopg://" + url[len("postgres://") :]
+    elif url.startswith("postgresql://") and "+psycopg" not in url:
+        url = "postgresql+psycopg://" + url[len("postgresql://") :]
+    # libpq / psycopg3 expects sslmode=require rather than Node's ssl=true
+    if "ssl=true" in url and "sslmode=" not in url:
+        url = url.replace("ssl=true", "sslmode=require")
     return url
 
 
