@@ -31,3 +31,8 @@ scripts/itunes_report.csv
 
 # Windows standalone build staged binaries
 build_scripts/windows/vendor_bin/
+
+.venv/
+*.db
+*.zip
+

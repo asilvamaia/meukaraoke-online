@@ -1,0 +1,21 @@
+{% extends 'layout.html' %}
+{% block title %}Termos de Uso — {{ site_title }}{% endblock %}
+{% block content %}
+<section class="mko-main section">
+  <div class="container is-max-desktop">
+    <div class="box p-5">
+      <h1 class="title is-3">Termos de Uso — Meu Karaokê Online</h1>
+      <div class="content">
+        <ul>
+          <li>O <strong>Meu Karaokê Online</strong> é um serviço gratuito de coordenação social de festas de karaokê (fila, ranking, reações e controle remoto).</li>
+          <li><strong>Sem hospedagem ou download de mídia:</strong> nossos servidores não baixam, convertem, armazenam ou retransmitem vídeos ou áudios do YouTube. Todo o conteúdo audiovisual é reproduzido diretamente do YouTube pelo player oficial incorporado (YouTube IFrame Player API).</li>
+          <li>Ao utilizar o serviço, você concorda com os <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">Termos de Serviço do YouTube</a>.</li>
+          <li>O anfitrião é responsável pela moderação de sua festa (apelidos, músicas escolhidas e participantes).</li>
+          <li>Código-fonte distribuído sob licença <strong>GPL-3.0</strong>, derivado e adaptado do projeto original PiKaraoke.</li>
+        </ul>
+      </div>
+      <a href="{{ url_for('public.landing') }}" class="button is-primary mt-3">Voltar ao início</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

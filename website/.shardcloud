@@ -1,5 +1,0 @@
-DISPLAY_NAME=Meu Karaoke
-MAIN=server.js
-MEMORY=512
-VERSION=recommended
-SUBDOMAIN=meukaraoke

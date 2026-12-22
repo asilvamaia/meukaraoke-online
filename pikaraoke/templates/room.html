@@ -1,0 +1,401 @@
+{% extends 'layout.html' %}
+{% block title %}{{ room_name }} ({{ room_code }}) — {{ site_title }}{% endblock %}
+{% block head %}
+<script src="{{ url_for('static', filename='socket.io-4.8.3.min.js') }}"></script>
+<style>
+  body {
+    padding-bottom: 120px;
+  }
+  .mko-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: var(--bulma-scheme-main);
+    border-bottom: 1px solid var(--bulma-border-weak);
+    padding: 0.65rem 1rem;
+  }
+  .mko-mini-player {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 62px;
+    z-index: 45;
+    background: var(--bulma-dark);
+    border-top: 1px solid var(--bulma-border-weak);
+    padding: 0.5rem 1rem;
+    display: none;
+  }
+  .mko-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 62px;
+    z-index: 50;
+    background: var(--bulma-scheme-main);
+    border-top: 1px solid var(--bulma-border);
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+  }
+  .mko-nav-btn {
+    background: transparent;
+    border: 0;
+    color: var(--bulma-text-weak);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 0.72rem;
+    cursor: pointer;
+    position: relative;
+  }
+  .mko-nav-btn i { font-size: 1.3rem; }
+  .mko-nav-btn.is-active {
+    color: var(--bulma-link);
+    font-weight: 700;
+  }
+  .mko-nav-badge {
+    position: absolute;
+    top: 6px;
+    right: calc(50% - 20px);
+    background: var(--bulma-success);
+    color: #fff;
+    border-radius: 999px;
+    font-size: 0.65rem;
+    padding: 0 5px;
+    min-width: 16px;
+    text-align: center;
+  }
+  /* Original Meu Karaoke search result list style (now straight-to-queue!) */
+  ul.search_result_items {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  ul.search_result_items li {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.85rem;
+    border-radius: var(--bulma-radius);
+  }
+  ul.search_result_items li:nth-child(even) {
+    background-color: var(--bulma-scheme-main-ter);
+  }
+  @media screen and (min-width: 768px) {
+    ul.search_result_items li {
+      flex-direction: row;
+      align-items: center;
+    }
+  }
+  .sr-thumb-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: var(--bulma-radius);
+    flex-shrink: 0;
+    background: #000;
+  }
+  @media screen and (min-width: 768px) {
+    .sr-thumb-wrap { width: 190px; }
+  }
+  .sr-thumb-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .sr-duration {
+    position: absolute;
+    bottom: 6px;
+    right: 6px;
+    background: rgba(0, 0, 0, 0.82);
+    color: #fff;
+    font-size: 0.75rem;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+  }
+  .sr-meta {
+    flex: 1;
+    min-width: 0;
+  }
+  .sr-actions {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .genre-strip {
+    display: flex;
+    gap: 0.45rem;
+    overflow-x: auto;
+    padding-bottom: 0.4rem;
+  }
+  .reaction-btn {
+    font-size: 1.4rem;
+    padding: 0.35rem 0.65rem;
+  }
+  .vote-btn {
+    min-width: 2.2rem;
+  }
+  .mko-tab-pane { display: none; }
+  .mko-tab-pane.is-active { display: block; }
+</style>
+{% endblock %}
+
+{% block content %}
+<header class="mko-topbar">
+  <div class="container is-max-desktop is-flex is-justify-content-space-between is-align-items-center" style="gap: 0.5rem;">
+    <div style="min-width: 0;">
+      <div class="has-text-weight-bold is-size-6" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+        {{ room_name }}
+      </div>
+      <div class="is-size-7 has-text-grey-light">
+        Sala <span class="mko-code-badge has-text-success">{{ room_code }}</span>
+        &bull; <span id="hdr-me-name">{{ snapshot.me.nickname }}</span>
+        &bull; <span id="hdr-participants">{{ snapshot.room.participants_count }}</span> na festa
+      </div>
+    </div>
+    <div class="buttons are-small mb-0">
+      <button type="button" class="button is-dark" id="btn-open-share" title="Compartilhar QR Code">
+        <span class="icon"><i class="ph ph-qr-code"></i></span>
+        <span class="is-hidden-mobile">QR Code</span>
+      </button>
+      {% if snapshot.me.role == 'host' %}
+      <a href="{{ url_for('rooms.tv_view', code=room_code) }}" target="_blank" class="button is-info" title="Abrir Tela da TV">
+        <span class="icon"><i class="ph ph-television"></i></span>
+        <span class="is-hidden-mobile">TV</span>
+      </a>
+      <a href="{{ url_for('rooms.host_panel', code=room_code) }}" class="button is-warning" title="Painel do Anfitrião">
+        <span class="icon"><i class="ph ph-sliders"></i></span>
+        <span class="is-hidden-mobile">Anfitrião</span>
+      </a>
+      {% endif %}
+      <button type="button" class="button is-dark" onclick="window.mkoToggleTheme()" title="Tema Claro/Escuro">
+        <span class="icon"><i class="ph ph-moon-stars"></i></span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="container is-max-desktop px-3 pt-4">
+  <!-- Minha Vez Banner -->
+  <div id="my-turn-banner" class="notification is-primary is-light py-3 px-4 mb-4" style="display: none;">
+    <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap" style="gap: 0.5rem;">
+      <div>
+        <strong id="my-turn-pos"></strong> &bull; <span id="my-turn-song"></span>
+      </div>
+      <span class="tag is-primary is-medium" id="my-turn-eta"></span>
+    </div>
+  </div>
+
+  <!-- TAB 1: BUSCAR (Default when scanning QR Code!) -->
+  <section id="tab-search" class="mko-tab-pane is-active">
+    <div class="box p-4 mb-4">
+      <form id="search-form">
+        <div class="field has-addons mb-2">
+          <div class="control is-expanded has-icons-left">
+            <input id="search-input" class="input is-medium" type="search" placeholder="Buscar música, artista ou colar link do YouTube..." autocomplete="off">
+            <span class="icon is-left"><i class="ph ph-magnifying-glass"></i></span>
+          </div>
+          <div class="control">
+            <button id="btn-search-submit" type="submit" class="button is-primary is-medium has-text-weight-bold">
+              Buscar
+            </button>
+          </div>
+        </div>
+        <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap" style="gap: 0.5rem;">
+          <label class="checkbox is-size-7">
+            <input id="chk-non-karaoke" type="checkbox"> Incluir vídeos sem "karaokê" no título
+          </label>
+          <div class="is-flex is-align-items-center" style="gap: 0.5rem;">
+            <input id="input-duet" class="input is-small" type="text" maxlength="40" placeholder="Dueto com (opcional)" style="max-width: 170px;">
+            {% if snapshot.me.role in ('host', 'kj') %}
+            <input id="input-kj-singer" class="input is-small" type="text" maxlength="40" placeholder="Modo KJ: cantor" style="max-width: 150px;">
+            {% endif %}
+          </div>
+        </div>
+      </form>
+
+      <div class="genre-strip mt-3">
+        {% for g in genres %}
+        <button type="button" class="button is-small is-rounded is-dark genre-chip" data-genre="{{ g.id }}" data-query="{{ g.query }}">
+          {{ g.label }}
+        </button>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div id="search-quota-warning" class="notification is-warning is-light py-2 px-3 is-size-7" style="display: none;"></div>
+
+    <div class="box p-3">
+      <div class="is-flex is-justify-content-space-between is-align-items-center mb-3 px-2">
+        <h2 id="search-results-heading" class="title is-5 mb-0">Músicas Populares</h2>
+        <span id="search-loading" class="tag is-info is-light" style="display: none;">Buscando...</span>
+      </div>
+      <ul id="search-results-list" class="search_result_items"></ul>
+    </div>
+  </section>
+
+  <!-- TAB 2: FILA -->
+  <section id="tab-queue" class="mko-tab-pane">
+    <div class="box p-4">
+      <div class="is-flex is-justify-content-space-between is-align-items-center mb-3">
+        <h2 class="title is-5 mb-0"><i class="ph ph-queue mr-1"></i> Fila da Festa</h2>
+        <span id="queue-count-tag" class="tag is-primary is-light">0 na fila</span>
+      </div>
+      <div id="queue-list"></div>
+    </div>
+  </section>
+
+  <!-- TAB 3: PALCO (Now Playing + Reactions + Audience Vote + Host/KJ Controls) -->
+  <section id="tab-stage" class="mko-tab-pane">
+    <div class="box p-4 mb-4">
+      <p class="is-size-7 has-text-grey-light mb-1">TOCANDO AGORA NA TV</p>
+      <h2 id="stage-song-title" class="title is-4 has-text-warning mb-1">Nenhuma música tocando</h2>
+      <p id="stage-singer-name" class="has-text-success has-text-weight-semibold mb-3"></p>
+      <progress id="stage-progress" class="progress is-small is-success mb-2" value="0" max="100"></progress>
+      <div class="is-flex is-justify-content-space-between is-size-7 has-text-grey-light mb-3">
+        <span id="stage-elapsed">00:00</span>
+        <span id="stage-duration">00:00</span>
+      </div>
+
+      {% if snapshot.me.role in ('host', 'kj') %}
+      <div class="buttons is-centered mt-3">
+        <button type="button" class="button is-dark js-playback-btn" data-action="restart" title="Reiniciar">
+          <span class="icon"><i class="ph ph-arrow-counter-clockwise"></i></span>
+        </button>
+        <button type="button" class="button is-primary js-playback-btn" data-action="pause" id="btn-stage-pause" title="Pausar/Retomar">
+          <span class="icon"><i class="ph ph-pause"></i></span>
+          <span>Pausar</span>
+        </button>
+        <button type="button" class="button is-warning js-playback-btn" data-action="skip" title="Próxima música">
+          <span class="icon"><i class="ph ph-skip-forward"></i></span>
+          <span>Pular</span>
+        </button>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Live Reactions -->
+    <div id="reactions-card" class="box p-4 mb-4">
+      <h3 class="title is-6 mb-2">Enviar reação para a TV</h3>
+      <div class="buttons is-centered mb-0">
+        {% for emoji in ['👏', '❤️', '🔥', '⭐', '🎉', '🎤'] %}
+        <button type="button" class="button is-dark reaction-btn js-reaction-btn" data-emoji="{{ emoji }}">{{ emoji }}</button>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Audience Voting -->
+    <div id="voting-card" class="box p-4" style="display: none;">
+      <div class="is-flex is-justify-content-space-between is-align-items-center mb-2">
+        <h3 class="title is-6 mb-0">⭐ Avaliar esta apresentação</h3>
+        <span id="voting-summary" class="tag is-warning is-light">0 votos</span>
+      </div>
+      <p class="is-size-7 has-text-grey-light mb-3">1 voto por participante em cada apresentação (nota de 1 a 10).</p>
+      <div id="vote-buttons" class="buttons is-centered are-small mb-0">
+        {% for n in range(1, 11) %}
+        <button type="button" class="button is-dark vote-btn js-vote-btn" data-score="{{ n }}">{{ n }}</button>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: RANKING & HISTÓRICO -->
+  <section id="tab-ranking" class="mko-tab-pane">
+    <div class="box p-4 mb-4">
+      <h2 class="title is-5 mb-3"><i class="ph ph-trophy mr-1 has-text-warning"></i> Ranking da Festa</h2>
+      <div id="ranking-list"></div>
+    </div>
+    <div class="box p-4">
+      <h2 class="title is-5 mb-3"><i class="ph ph-clock-counter-clockwise mr-1"></i> Histórico</h2>
+      <div id="history-list"></div>
+    </div>
+  </section>
+
+  <!-- TAB 5: FAVORITOS -->
+  <section id="tab-favorites" class="mko-tab-pane">
+    <div class="box p-4">
+      <h2 class="title is-5 mb-3"><i class="ph ph-star mr-1 has-text-warning"></i> Minhas Favoritas</h2>
+      <ul id="favorites-list" class="search_result_items"></ul>
+    </div>
+  </section>
+</main>
+
+<!-- Persistent Mini-Player -->
+<div id="mini-player" class="mko-mini-player">
+  <div class="container is-max-desktop is-flex is-justify-content-space-between is-align-items-center" style="gap: 0.75rem;">
+    <div style="min-width: 0;">
+      <div id="mini-title" class="has-text-weight-bold is-size-7 has-text-warning" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></div>
+      <div id="mini-singer" class="is-size-7 has-text-grey-light"></div>
+    </div>
+    <button type="button" class="button is-small is-primary is-light" data-goto-tab="stage">Palco</button>
+  </div>
+</div>
+
+<!-- Fixed Bottom Navigation -->
+<nav class="mko-bottom-nav" aria-label="Navegação principal">
+  <button type="button" class="mko-nav-btn is-active" data-tab="search">
+    <i class="ph ph-magnifying-glass"></i><span>Buscar</span>
+  </button>
+  <button type="button" class="mko-nav-btn" data-tab="queue">
+    <i class="ph ph-queue"></i><span>Fila</span>
+    <span id="nav-queue-badge" class="mko-nav-badge" style="display:none;">0</span>
+  </button>
+  <button type="button" class="mko-nav-btn" data-tab="stage">
+    <i class="ph ph-microphone-stage"></i><span>Palco</span>
+  </button>
+  <button type="button" class="mko-nav-btn" data-tab="ranking">
+    <i class="ph ph-trophy"></i><span>Ranking</span>
+  </button>
+  <button type="button" class="mko-nav-btn" data-tab="favorites">
+    <i class="ph ph-star"></i><span>Favoritas</span>
+  </button>
+</nav>
+
+<!-- Share QR Code / Welcome Modal -->
+<div id="share-modal" class="modal {% if is_new_party %}is-active{% endif %}">
+  <div class="modal-background" onclick="document.getElementById('share-modal').classList.remove('is-active')"></div>
+  <div class="modal-content box p-5 has-text-centered" style="max-width: 460px;">
+    <h3 class="title is-4 mb-2">{% if is_new_party %}Festa Criada! 🎉{% else %}Convidar para a Festa{% endif %}</h3>
+    <p class="is-size-7 has-text-grey-light mb-3">Compartilhe o QR Code ou código abaixo para os convidados escolherem músicas:</p>
+    <img src="{{ url_for('public.room_qrcode', code=room_code) }}" alt="QR Code" style="width: 190px; height: 190px; background: #fff; padding: 8px; border-radius: 10px;" class="mb-3">
+    <div class="is-size-3 mko-code-badge has-text-success mb-2">{{ room_code }}</div>
+    <p class="is-size-7 mb-3"><code>{{ join_url }}</code></p>
+
+    {% if tv_pin %}
+    <div class="notification is-info is-light is-size-7 has-text-left mb-3">
+      <strong><i class="ph ph-television"></i> Abrir na Smart TV:</strong><br>
+      Acesse <code>{{ tv_url }}</code> na TV e digite o PIN: <strong class="mko-code-badge">{{ tv_pin }}</strong>
+    </div>
+    {% endif %}
+
+    {% if recovery_token %}
+    <div class="notification is-warning is-light is-size-7 has-text-left mb-3">
+      <strong>Guarde seu código de recuperação de anfitrião:</strong><br>
+      <code style="word-break: break-all;">{{ recovery_token }}</code>
+      <p class="mt-1">Use-o caso troque de celular e precise recuperar o controle da festa.</p>
+    </div>
+    {% endif %}
+
+    <button type="button" class="button is-success is-fullwidth" onclick="document.getElementById('share-modal').classList.remove('is-active')">
+      Começar a escolher músicas
+    </button>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.MKO_ROOM_CONFIG = {
+    roomCode: {{ room_code | tojson }},
+    csrfToken: {{ csrf_token | tojson }},
+    initialSnapshot: {{ snapshot | tojson }}
+  };
+</script>
+<script src="{{ url_for('static', filename='js/room_app.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends 'layout.html' %}
+{% block title %}Política de Privacidade — {{ site_title }}{% endblock %}
+{% block content %}
+<section class="mko-main section">
+  <div class="container is-max-desktop">
+    <div class="box p-5">
+      <h1 class="title is-3">Política de Privacidade — Meu Karaokê Online</h1>
+      <p class="mb-3">O <strong>Meu Karaokê Online</strong> foi projetado com privacidade por padrão (LGPD):</p>
+      <div class="content">
+        <ul>
+          <li><strong>Sem cadastro pessoal:</strong> não coletamos e-mail, CPF, telefone, senha pessoal ou documentos.</li>
+          <li><strong>Sessões anônimas:</strong> ao entrar em uma festa, geramos um identificador aleatório armazenado em cookie seguro (<code>HttpOnly</code>, <code>SameSite=Lax</code>, <code>Secure</code> em HTTPS) apenas para manter você conectado àquela festa.</li>
+          <li><strong>Isolamento de dados:</strong> cada festa opera em ambiente isolado; apelidos, filas, votos e reações pertencem exclusivamente à festa em andamento.</li>
+          <li><strong>Expiração automática:</strong> festas inativas expiram automaticamente e seus registros temporários são removidos após o prazo de retenção configurado.</li>
+          <li><strong>YouTube:</strong> a pesquisa utiliza a YouTube Data API oficial e a reprodução ocorre diretamente pelo YouTube IFrame Player API no navegador da TV, sujeitos à Política de Privacidade do Google/YouTube.</li>
+        </ul>
+      </div>
+      <a href="{{ url_for('public.landing') }}" class="button is-primary mt-3">Voltar ao início</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

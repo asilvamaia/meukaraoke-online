@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="pt-BR" translate="no" class="notranslate" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>TV — {{ room_name }} ({{ room_code }}) | {{ site_title }}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/microphone.png') }}">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='bulma.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='phosphor/regular/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='screensaver.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='score.css') }}">
+  <script src="{{ url_for('static', filename='jquery-3.7.1.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='socket.io-4.8.3.min.js') }}"></script>
+  <style>
+    :root {
+      --bulma-family-primary: "Lato", sans-serif;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      color: #fff;
+      font-family: "Lato", sans-serif;
+    }
+    .stroke {
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.92), 0 0 3px #000;
+    }
+    .tv-layer {
+      position: fixed;
+      inset: 0;
+    }
+    #bg-video-container {
+      z-index: 1;
+      background: radial-gradient(circle at 50% 35%, #162244 0%, #050811 75%);
+    }
+    #bg-video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.55;
+    }
+    #yt-container {
+      z-index: 5;
+      display: none;
+      background: #000;
+    }
+    #yt-player {
+      width: 100%;
+      height: 100%;
+    }
+    #tv-idle-center {
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      pointer-events: none;
+      padding: 2rem;
+    }
+    #tv-logo {
+      max-width: min(440px, 58vw);
+      height: auto;
+      margin-bottom: 0.75rem;
+      filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.7));
+    }
+    #tv-room-title {
+      font-size: clamp(1.6rem, 3.2vw, 3rem);
+      font-weight: 900;
+      color: #ffd166;
+    }
+    #tv-podium {
+      margin-top: 1.5rem;
+      display: flex;
+      gap: 1rem;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .podium-chip {
+      background: rgba(9, 14, 26, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 12px;
+      padding: 0.6rem 1rem;
+      min-width: 150px;
+    }
+    #top-overlay {
+      position: fixed;
+      top: 1.25rem;
+      left: 1.5rem;
+      right: 1.5rem;
+      z-index: 25;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+    }
+    #tv-controls-bar {
+      pointer-events: auto;
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+    }
+    #now-playing-box {
+      display: none;
+      text-align: right;
+      background: rgba(0, 0, 0, 0.55);
+      padding: 0.65rem 1rem;
+      border-radius: 12px;
+      backdrop-filter: blur(6px);
+      max-width: 55vw;
+    }
+    #bottom-overlay {
+      position: fixed;
+      bottom: 1.25rem;
+      left: 1.5rem;
+      right: 1.5rem;
+      z-index: 25;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+    }
+    #qr-box {
+      display: flex;
+      align-items: center;
+      gap: 0.9rem;
+      background: rgba(9, 14, 26, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 14px;
+      padding: 0.65rem 0.9rem;
+      backdrop-filter: blur(8px);
+    }
+    #qr-box img {
+      width: 96px;
+      height: 96px;
+      border-radius: 8px;
+      background: #fff;
+      padding: 4px;
+    }
+    .room-code-big {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 1.75rem;
+      font-weight: 900;
+      letter-spacing: 0.16em;
+      color: #48c78e;
+    }
+    #up-next-box {
+      display: none;
+      text-align: right;
+      background: rgba(9, 14, 26, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 0.75rem 1.1rem;
+      border-radius: 14px;
+      max-width: 44vw;
+    }
+    #stage-call-banner {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(6, 10, 20, 0.9);
+      text-align: center;
+      padding: 2rem;
+    }
+    .stage-call-kicker {
+      font-size: 1.4rem;
+      letter-spacing: 0.2em;
+      color: #48c78e;
+      font-weight: 900;
+      margin-bottom: 0.5rem;
+    }
+    .stage-call-singer {
+      font-size: clamp(2.5rem, 6vw, 5rem);
+      font-weight: 900;
+      color: #ffd166;
+    }
+    .stage-call-song {
+      font-size: clamp(1.3rem, 2.5vw, 2.2rem);
+      margin-top: 0.5rem;
+      color: #fff;
+    }
+    #tv-reactions-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 45;
+    }
+    .tv-reaction-bubble {
+      position: absolute;
+      bottom: -4rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      animation: tv-reaction-float 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .tv-reaction-emoji { font-size: 3rem; }
+    .tv-reaction-sender {
+      background: rgba(0,0,0,0.7);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    @keyframes tv-reaction-float {
+      0% { transform: translateY(0) scale(0.6); opacity: 0; }
+      15% { opacity: 1; transform: translateY(-16vh) scale(1.15); }
+      65% { opacity: 1; transform: translateY(-55vh) scale(1.0); }
+      100% { transform: translateY(-88vh) scale(0.9); opacity: 0; }
+    }
+    #tv-toast-stack {
+      position: fixed;
+      top: 4.5rem;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      align-items: center;
+    }
+    #score-audience-badge {
+      margin-top: 0.75rem;
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: #ffd166;
+    }
+    #score-nature-label {
+      font-size: 0.9rem;
+      opacity: 0.75;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+  </style>
+</head>
+<body>
+  <div id="bg-video-container" class="tv-layer">
+    <video id="bg-video" playsinline webkit-playsinline muted loop></video>
+  </div>
+
+  <div id="yt-container" class="tv-layer">
+    <div id="yt-player"></div>
+  </div>
+
+  <div id="tv-idle-center" class="tv-layer">
+    <img id="tv-logo" src="{{ url_for('public.logo_image') }}" alt="Meu Karaokê Online">
+    <div id="tv-room-title" class="stroke">{{ room_name }}</div>
+    <p class="is-size-5 stroke mt-2" style="opacity: 0.9;">
+      Escaneie o QR Code ou acesse <strong>{{ join_url }}</strong> para escolher músicas!
+    </p>
+    <div id="tv-podium"></div>
+  </div>
+
+  <div id="top-overlay">
+    <div id="tv-controls-bar">
+      <button id="btn-fullscreen" class="button is-small is-dark" title="Tela cheia">
+        <span class="icon"><i class="ph ph-arrows-out"></i></span>
+        <span>Tela cheia</span>
+      </button>
+      <span id="tv-clock" class="tag is-dark is-medium stroke" style="display:none;"></span>
+      <span id="tv-role-badge" class="tag is-success is-light is-small" style="display:none;">TV Principal</span>
+    </div>
+
+    <div id="now-playing-box" class="stroke">
+      <div id="np-song" class="is-size-5 has-text-weight-bold has-text-white"></div>
+      <div class="has-text-success has-text-weight-semibold">
+        <i class="ph ph-microphone-stage mr-1"></i>
+        <span id="np-singer"></span>
+        <span id="np-timer" class="ml-3 has-text-warning is-size-6">00:00 / 00:00</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="bottom-overlay">
+    <div id="qr-box">
+      <img id="tv-qr-img" src="{{ url_for('public.room_qrcode', code=room_code) }}" alt="QR Code da festa">
+      <div id="tv-url-block">
+        <div class="is-size-7 has-text-grey-light">CÓDIGO DA FESTA</div>
+        <div class="room-code-big">{{ room_code }}</div>
+        <div class="is-size-7 has-text-white" style="opacity: 0.85;">{{ join_url }}</div>
+      </div>
+    </div>
+
+    <div id="up-next-box" class="stroke">
+      <div class="is-size-7 has-text-grey-light">PRÓXIMA MÚSICA</div>
+      <div id="up-next-song" class="has-text-warning has-text-weight-bold is-size-5"></div>
+      <div class="has-text-success is-size-6">
+        <i class="ph ph-microphone-stage mr-1"></i>
+        <span id="up-next-singer"></span>
+      </div>
+    </div>
+  </div>
+
+  <div id="stage-call-banner" aria-live="polite">
+    <div class="stage-call-kicker">🎤 PRÓXIMO NO PALCO</div>
+    <div class="stage-call-singer" id="stage-call-singer"></div>
+    <div class="stage-call-song" id="stage-call-song"></div>
+    <div class="is-size-5 mt-3 has-text-grey-light">Prepare o microfone!</div>
+  </div>
+
+  <div id="tv-reactions-layer" aria-hidden="true"></div>
+  <div id="tv-toast-stack" aria-live="polite"></div>
+
+  <div id="score" style="display: none; z-index: 55;">
+    <div id="your-score-text">Sua Pontuação</div>
+    <div id="score-nature-label">Pontuação Lúdica</div>
+    <div id="score-number-text">00</div>
+    <div id="score-review-text"></div>
+    <div id="score-audience-badge" style="display: none;"></div>
+    <canvas id="fireworks"></canvas>
+  </div>
+
+  <div id="permissions-modal" class="modal is-active" style="z-index: 80;">
+    <div class="modal-background"></div>
+    <div class="modal-content box p-6 has-text-centered" style="max-width: 520px;">
+      <img src="{{ url_for('public.logo_image') }}" alt="Meu Karaokê Online" style="max-width: 200px;" class="mb-3">
+      <h2 class="title is-4 mb-2">Ativar Som e Reprodução na TV</h2>
+      <p class="has-text-grey-light mb-5">
+        Os navegadores exigem um clique inicial para liberar o áudio e o player do YouTube automaticamente.
+      </p>
+      <button id="btn-activate-tv" class="button is-success is-large is-fullwidth has-text-weight-bold">
+        <span class="icon"><i class="ph ph-play-circle"></i></span>
+        <span>Iniciar Tela da TV</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="fw-fh-container" style="z-index: 50; pointer-events: none;">
+    <div id="screensaver" style="visibility: hidden; --pikaraoke-logo-url: url('{{ url_for('public.logo_image') }}');">
+      <div id="dvd">
+        <div id="screensaver-qr">
+          <img src="{{ url_for('public.room_qrcode', code=room_code) }}" width="64px" alt="QR">
+          <div>{{ room_code }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    window.MKO_TV_CONFIG = {
+      roomCode: {{ room_code | tojson }},
+      roomName: {{ room_name | tojson }},
+      initialSnapshot: {{ snapshot | tojson }},
+      bgVideos: {{ bg_videos | tojson }},
+      scorePhrasesUrl: {{ url_for('room_api.api_score_phrases', code=room_code) | tojson }},
+      staticBase: {{ url_for('static', filename='') | tojson }}
+    };
+    window.PikaraokeConfig = {
+      scorePhrasesUrl: window.MKO_TV_CONFIG.scorePhrasesUrl
+    };
+  </script>
+  <script src="{{ url_for('static', filename='fireworks.js') }}"></script>
+  <script src="{{ url_for('static', filename='screensaver.js') }}"></script>
+  <script src="{{ url_for('static', filename='score.js') }}"></script>
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script src="{{ url_for('static', filename='js/tv_player.js') }}"></script>
+</body>
+</html>

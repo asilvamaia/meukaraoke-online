@@ -1,0 +1,300 @@
+"""Multi-tenant SQLAlchemy ORM models for Meu Karaoke Online."""
+
+from __future__ import annotations
+
+import datetime
+import uuid
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from pikaraoke.db import Base
+
+
+def utcnow() -> datetime.datetime:
+    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+
+
+def new_uuid() -> str:
+    return str(uuid.uuid4())
+
+
+class Room(Base):
+    __tablename__ = "rooms"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    code: Mapped[str] = mapped_column(String(12), unique=True, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    host_participant_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    admin_token_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    tv_pairing_code_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    tv_pairing_code_display: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active", index=True)
+    is_locked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    last_activity_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime, nullable=False, default=utcnow, index=True
+    )
+    expires_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, index=True)
+    closed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+
+    participants: Mapped[list["Participant"]] = relationship(
+        back_populates="room", cascade="all, delete-orphan"
+    )
+    preferences: Mapped["RoomPreference | None"] = relationship(
+        back_populates="room", cascade="all, delete-orphan", uselist=False
+    )
+    playback_state: Mapped["PlaybackState | None"] = relationship(
+        back_populates="room", cascade="all, delete-orphan", uselist=False
+    )
+
+
+class Participant(Base):
+    __tablename__ = "participants"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    room_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    nickname: Mapped[str] = mapped_column(String(40), nullable=False)
+    role: Mapped[str] = mapped_column(String(16), nullable=False, default="guest")
+    is_banned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    joined_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    last_seen_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime, nullable=False, default=utcnow
+    )
+
+    room: Mapped["Room"] = relationship(back_populates="participants")
+
+
+class ParticipantSession(Base):
+    __tablename__ = "participant_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    participant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("participants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    room_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    token_hash: Mapped[str] = mapped_column(String(128), unique=True, nullable=False, index=True)
+    csrf_token: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    last_seen_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime, nullable=False, default=utcnow
+    )
+    expires_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, index=True)
+    revoked_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class PlaybackDevice(Base):
+    __tablename__ = "playback_devices"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    room_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    label: Mapped[str] = mapped_column(String(80), nullable=False, default="TV Principal")
+    token_hash: Mapped[str] = mapped_column(String(128), unique=True, nullable=False, index=True)
+    is_master: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    socket_sid: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    last_heartbeat_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime, nullable=False, default=utcnow
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    revoked_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class SongReference(Base):
+    __tablename__ = "song_references"
+
+    video_id: Mapped[str] = mapped_column(String(16), primary_key=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    artist: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    channel_title: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    thumbnail_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    genre: Mapped[str | None] = mapped_column(String(60), nullable=True, index=True)
+    search_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    is_embeddable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    play_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, index=True)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class QueueItem(Base):
+    __tablename__ = "queue_items"
+    __table_args__ = (Index("ix_queue_room_status_pos", "room_id", "status", "position"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    room_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    video_id: Mapped[str] = mapped_column(
+        String(16), ForeignKey("song_references.video_id"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    artist: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    thumbnail_url: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    singer_participant_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("participants.id", ondelete="SET NULL"), nullable=True
+    )
+    singer_name: Mapped[str] = mapped_column(String(40), nullable=False)
+    duet_partner_name: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class PlaybackState(Base):
+    __tablename__ = "playback_state"
+
+    room_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("rooms.id", ondelete="CASCADE"), primary_key=True
+    )
+    playback_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    current_queue_item_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    video_id: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    title: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    singer_name: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    duet_partner_name: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    position_seconds: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    is_playing: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_paused: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    volume: Mapped[float] = mapped_column(Float, nullable=False, default=0.85)
+    voting_open: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    voting_closes_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    started_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+    room: Mapped["Room"] = relationship(back_populates="playback_state")
+
+
+class PlayHistory(Base):
+    __tablename__ = "play_history"
+    __table_args__ = (Index("ix_history_room_played", "room_id", "played_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    room_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    playback_id: Mapped[str | None] = mapped_column(String(64), unique=True, nullable=True)
+    video_id: Mapped[str] = mapped_column(String(16), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    singer_participant_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    singer_name: Mapped[str] = mapped_column(String(40), nullable=False)
+    duet_partner_name: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    fun_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    audience_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    vote_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    end_reason: Mapped[str] = mapped_column(String(32), nullable=False, default="complete")
+    played_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class Favorite(Base):
+    __tablename__ = "favorites"
+    __table_args__ = (
+        UniqueConstraint("participant_id", "video_id", name="uq_favorite_participant_video"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    room_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    participant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("participants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    video_id: Mapped[str] = mapped_column(
+        String(16), ForeignKey("song_references.video_id"), nullable=False
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class Reaction(Base):
+    __tablename__ = "reactions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    room_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    participant_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("participants.id", ondelete="SET NULL"), nullable=True
+    )
+    emoji: Mapped[str] = mapped_column(String(16), nullable=False)
+    sender_name: Mapped[str] = mapped_column(String(40), nullable=False, default="")
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class Vote(Base):
+    __tablename__ = "votes"
+    __table_args__ = (
+        UniqueConstraint("playback_id", "participant_id", name="uq_vote_playback_participant"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    room_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    playback_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    participant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("participants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    score: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class RoomPreference(Base):
+    __tablename__ = "room_preferences"
+
+    room_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("rooms.id", ondelete="CASCADE"), primary_key=True
+    )
+    limit_user_songs_by: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    enable_fair_queue: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    autoplay: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    disable_score: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    score_mode: Mapped[str] = mapped_column(String(20), nullable=False, default="both")
+    enable_reactions: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    hide_qr_code: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    hide_url: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    hide_logo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    hide_overlay: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    show_splash_clock: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    screensaver_timeout: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
+    bg_video_choice: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="night_sea.mp4"
+    )
+    disable_bg_video: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    disable_bg_music: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    bg_music_volume: Mapped[float] = mapped_column(Float, nullable=False, default=0.3)
+    splash_delay: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    theme: Mapped[str] = mapped_column(String(24), nullable=False, default="dark")
+    low_score_phrases: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    mid_score_phrases: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    high_score_phrases: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+    room: Mapped["Room"] = relationship(back_populates="preferences")
+
+
+class ApiQuotaUsage(Base):
+    __tablename__ = "api_quota_usage"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    day_key: Mapped[str] = mapped_column(String(10), unique=True, nullable=False, index=True)
+    units_used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    search_calls: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    video_calls: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    cache_hits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    playback_errors: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)

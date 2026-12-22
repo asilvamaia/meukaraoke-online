@@ -1,0 +1,53 @@
+{% extends 'layout.html' %}
+{% block title %}Criar Festa — {{ site_title }}{% endblock %}
+{% block content %}
+<section class="mko-main section">
+  <div class="container" style="max-width: 520px;">
+    <div class="box p-5">
+      <div class="has-text-centered mb-5">
+        <a href="{{ url_for('public.landing') }}">
+          <img src="{{ url_for('public.logo_image') }}" alt="Meu Karaokê Online" style="max-width: 190px;">
+        </a>
+        <h1 class="title is-3 mt-3 mb-1">Criar uma nova festa</h1>
+        <p class="has-text-grey-light is-size-6">Sem cadastro, sem senha pessoal. Comece em 10 segundos.</p>
+      </div>
+
+      {% if error %}
+      <div class="notification is-danger is-light">{{ error }}</div>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('public.create_party') }}">
+        <div class="field">
+          <label class="label" for="room_name">Nome da festa</label>
+          <div class="control has-icons-left">
+            <input class="input is-medium" id="room_name" name="room_name" type="text" maxlength="80" placeholder="Ex: Aniversário da Ana, Sextou no Karaokê" required autofocus>
+            <span class="icon is-left"><i class="ph ph-confetti"></i></span>
+          </div>
+        </div>
+
+        <div class="field mt-4">
+          <label class="label" for="host_nickname">Seu apelido (Anfitrião)</label>
+          <div class="control has-icons-left">
+            <input class="input is-medium" id="host_nickname" name="host_nickname" type="text" maxlength="40" placeholder="Ex: Alexandre" required>
+            <span class="icon is-left"><i class="ph ph-crown"></i></span>
+          </div>
+          <p class="help">Este apelido aparece na fila e no ranking da festa.</p>
+        </div>
+
+        <div class="field mt-5">
+          <button type="submit" class="button is-success is-medium is-fullwidth has-text-weight-bold">
+            <span class="icon"><i class="ph ph-sparkle"></i></span>
+            <span>Criar festa e gerar QR Code</span>
+          </button>
+        </div>
+      </form>
+
+      <div class="has-text-centered mt-4">
+        <a href="{{ url_for('public.landing') }}" class="is-size-7 has-text-grey-light">
+          <i class="ph ph-arrow-left"></i> Voltar para o início
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

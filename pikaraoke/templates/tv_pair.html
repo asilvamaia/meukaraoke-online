@@ -1,0 +1,39 @@
+{% extends 'layout.html' %}
+{% block title %}Parear TV — {{ room_name }}{% endblock %}
+{% block content %}
+<section class="mko-main section is-flex is-align-items-center">
+  <div class="container" style="max-width: 520px;">
+    <div class="box p-6 has-text-centered">
+      <img src="{{ url_for('public.logo_image') }}" alt="Meu Karaokê Online" style="max-width: 210px;" class="mb-3">
+      <p class="tag is-primary is-medium mb-3">Tela da TV &bull; Sala {{ room_code }}</p>
+      <h1 class="title is-3 mb-2">{{ room_name }}</h1>
+      <p class="has-text-grey-light mb-5">
+        Para autorizar esta TV como tela de reprodução, digite o <strong>PIN de Pareamento</strong> exibido no celular do anfitrião (em <em>Administrar Festa</em>).
+      </p>
+
+      {% if error %}
+      <div class="notification is-danger is-light">{{ error }}</div>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('rooms.pair_tv', code=room_code) }}">
+        <div class="field">
+          <label class="label" for="pairing_pin">PIN de Pareamento da TV</label>
+          <div class="control">
+            <input class="input is-large mko-code-badge has-text-centered" id="pairing_pin" name="pairing_pin" type="text" maxlength="12" placeholder="EX: A4B9C2" required autofocus style="text-transform: uppercase;">
+          </div>
+        </div>
+        <div class="field mt-4">
+          <label class="label" for="label">Nome desta tela (opcional)</label>
+          <div class="control">
+            <input class="input" id="label" name="label" type="text" maxlength="60" value="Smart TV Principal">
+          </div>
+        </div>
+        <button type="submit" class="button is-success is-large is-fullwidth mt-5 has-text-weight-bold">
+          <span class="icon"><i class="ph ph-television"></i></span>
+          <span>Parear e abrir TV</span>
+        </button>
+      </form>
+    </div>
+  </div>
+</section>
+{% endblock %}

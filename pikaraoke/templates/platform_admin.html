@@ -1,0 +1,102 @@
+{% extends 'layout.html' %}
+{% block title %}Administração da Plataforma — {{ site_title }}{% endblock %}
+{% block content %}
+<section class="mko-main section">
+  <div class="container is-max-desktop">
+    {% if not authenticated %}
+    <div class="box p-5 mx-auto" style="max-width: 440px;">
+      <h1 class="title is-4 mb-2"><i class="ph ph-shield-check mr-1"></i> Administração da Plataforma</h1>
+      <p class="is-size-7 has-text-grey-light mb-4">Acesso restrito aos operadores do serviço Meu Karaokê Online.</p>
+      {% if error %}<div class="notification is-danger is-light">{{ error }}</div>{% endif %}
+      {% if not configured %}
+      <div class="notification is-warning is-light is-size-7">
+        Defina a variável de ambiente <code>PLATFORM_ADMIN_PASSWORD</code> no servidor para habilitar este painel.
+      </div>
+      {% else %}
+      <form method="post" action="{{ url_for('platform_admin.login') }}">
+        <div class="field">
+          <label class="label">Senha Administrativa</label>
+          <input class="input" type="password" name="password" required autofocus>
+        </div>
+        <button type="submit" class="button is-primary is-fullwidth mt-3">Entrar</button>
+      </form>
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="is-flex is-justify-content-space-between is-align-items-center mb-4">
+      <div>
+        <span class="tag is-primary mb-1">Plataforma v{{ metrics.version }}</span>
+        <h1 class="title is-3 mb-0">Painel Operacional</h1>
+      </div>
+      <form method="post" action="{{ url_for('platform_admin.logout') }}">
+        <button type="submit" class="button is-dark is-small">Sair</button>
+      </form>
+    </div>
+
+    <div class="columns is-multiline mb-4">
+      <div class="column is-3"><div class="box p-4 has-text-centered"><p class="is-size-7 has-text-grey-light">Festas Ativas</p><p class="title is-3 has-text-success">{{ metrics.active_rooms }}</p></div></div>
+      <div class="column is-3"><div class="box p-4 has-text-centered"><p class="is-size-7 has-text-grey-light">Participantes</p><p class="title is-3 has-text-info">{{ metrics.active_participants }}</p></div></div>
+      <div class="column is-3"><div class="box p-4 has-text-centered"><p class="is-size-7 has-text-grey-light">WebSockets</p><p class="title is-3 has-text-link">{{ metrics.ws_connections }}</p></div></div>
+      <div class="column is-3"><div class="box p-4 has-text-centered"><p class="is-size-7 has-text-grey-light">Músicas Tocadas</p><p class="title is-3 has-text-warning">{{ metrics.total_songs_played }}</p></div></div>
+    </div>
+
+    <div class="columns">
+      <div class="column is-6">
+        <div class="box p-4">
+          <h2 class="title is-5 mb-3">Saúde &amp; Recursos</h2>
+          <p><strong>Banco de Dados:</strong> {{ 'Conectado ✅' if metrics.db_healthy else 'Erro ❌' }}</p>
+          <p><strong>Memória RSS:</strong> {{ metrics.memory_mb }} MB</p>
+          <p><strong>CPU:</strong> {{ metrics.cpu_percent }}%</p>
+          <p><strong>Referências no Catálogo:</strong> {{ metrics.catalog_count }}</p>
+          <p><strong>Expiração de inatividade:</strong> {{ metrics.room_idle_timeout_min }} min &bull; <strong>Máx/sala:</strong> {{ metrics.max_room_participants }}</p>
+        </div>
+      </div>
+      <div class="column is-6">
+        <div class="box p-4">
+          <h2 class="title is-5 mb-3">YouTube Data API ({{ metrics.quota.day_key }})</h2>
+          <p><strong>Status da chave:</strong> {{ 'Configurada ✅' if metrics.quota.api_configured else 'Não configurada ⚠️' }}</p>
+          <p><strong>Unidades usadas hoje:</strong> {{ metrics.quota.units_used }} / {{ metrics.quota.daily_limit }}</p>
+          <p><strong>Buscas API:</strong> {{ metrics.quota.search_calls }} &bull; <strong>Vídeos API:</strong> {{ metrics.quota.video_calls }}</p>
+          <p><strong>Cache Hits (economia de cota):</strong> {{ metrics.quota.cache_hits }}</p>
+          <p><strong>Erros de reprodução reportados:</strong> {{ metrics.quota.playback_errors }}</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="box p-4 mb-4">
+      <h2 class="title is-5 mb-3">Festas Ativas</h2>
+      {% if not rooms %}
+      <p class="has-text-grey-light is-size-7">Nenhuma festa ativa no momento.</p>
+      {% else %}
+      <table class="table is-fullwidth is-striped is-hoverable">
+        <thead><tr><th>Código</th><th>Nome</th><th>Criada</th><th>Atividade</th><th>Expira</th><th>Ação</th></tr></thead>
+        <tbody>
+          {% for r in rooms %}
+          <tr>
+            <td class="mko-code-badge">{{ r.code }}</td>
+            <td>{{ r.name }}</td>
+            <td>{{ r.created_at }}</td>
+            <td>{{ r.last_activity }}</td>
+            <td>{{ r.expires_at }}</td>
+            <td>
+              <form method="post" action="{{ url_for('platform_admin.terminate_room', room_id=r.id) }}" onsubmit="return confirm('Encerrar esta sala?')">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="button is-small is-danger is-light">Encerrar</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+    </div>
+
+    <div class="box p-4">
+      <h2 class="title is-5 mb-3">Logs Técnicos Sanitizados</h2>
+      <pre style="max-height: 260px; overflow: auto; font-size: 0.75rem;">{% for line in logs %}{{ line }}
+{% endfor %}</pre>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

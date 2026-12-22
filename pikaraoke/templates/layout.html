@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="pt-BR" translate="no" class="notranslate" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>{% block title %}{{ site_title }}{% endblock %}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="google" content="notranslate">
+  <meta name="theme-color" content="#090e1a" id="meta-theme-color">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/microphone.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='images/microphone.png') }}">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("meukaraoke-online-theme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.setAttribute("data-theme", saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;500;700;900&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='bulma.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='phosphor/regular/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='custom.css') }}">
+  <style>
+    .mko-shell {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .mko-main {
+      flex: 1;
+    }
+    .mko-toast-stack {
+      position: fixed;
+      top: 1rem;
+      right: 1rem;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      max-width: min(360px, calc(100vw - 2rem));
+    }
+    .mko-code-badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      letter-spacing: 0.16em;
+      font-weight: 800;
+    }
+    .mko-footer {
+      padding: 1.5rem 1rem;
+      text-align: center;
+      font-size: 0.85rem;
+      opacity: 0.78;
+    }
+  </style>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <div id="mko-toast-stack" class="mko-toast-stack" aria-live="polite"></div>
+  <div class="mko-shell">
+    {% block content %}{% endblock %}
+  </div>
+  <script>
+    window.mkoEscape = function (text) {
+      if (text == null) return "";
+      return String(text).replace(/[&<>"']/g, function (c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+      });
+    };
+    window.mkoToast = function (message, category, timeout) {
+      var stack = document.getElementById("mko-toast-stack");
+      if (!stack) return;
+      var el = document.createElement("div");
+      el.className = "notification is-" + (category || "info") + " mb-0 py-3 px-4";
+      el.innerHTML = '<button class="delete" aria-label="Fechar"></button><span></span>';
+      el.querySelector("span").textContent = message;
+      var remove = function () { if (el.parentNode) el.parentNode.removeChild(el); };
+      el.querySelector(".delete").addEventListener("click", remove);
+      stack.appendChild(el);
+      setTimeout(remove, timeout || 3500);
+    };
+    window.mkoToggleTheme = function () {
+      var html = document.documentElement;
+      var next = html.getAttribute("data-theme") === "light" ? "dark" : "light";
+      html.setAttribute("data-theme", next);
+      try { localStorage.setItem("meukaraoke-online-theme", next); } catch (e) {}
+    };
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

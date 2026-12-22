@@ -1,343 +1,311 @@
-"""Socket.IO event handlers for PiKaraoke."""
+"""Multi-tenant, room-isolated Socket.IO event handlers."""
+
+from __future__ import annotations
 
 import logging
+import threading
 import time
-from collections.abc import Callable
-from functools import wraps
+from typing import Any
 
-from flask import request
+from flask import current_app, request
+from flask_socketio import SocketIO, emit, join_room, leave_room
 
-from pikaraoke.lib.current_app import get_karaoke_instance, is_admin
+from pikaraoke.db import session_scope
+from pikaraoke.models import PlaybackDevice, PlaybackState, Reaction, RoomPreference, utcnow
+from pikaraoke.security import sanitize_room_code, session_cookie_name, tv_cookie_name
+from pikaraoke.services.queue_service import finish_current_song
+from pikaraoke.services.room_service import (
+    authenticate_participant,
+    authenticate_tv_device,
+    build_room_snapshot,
+    get_active_room,
+)
+from pikaraoke.services.youtube_service import mark_video_unembeddable
 
-# Track connected splash screen clients, the elected master, when each client
-# last proved it was alive, and which playback each last reported.
-splash_connections: set[str] = set()
-master_splash_id: str | None = None
-splash_liveness: dict[str, float] = {}
-splash_last_playback: dict[str, str | None] = {}
+ALLOWED_REACTIONS = frozenset({"👏", "❤️", "🔥", "⭐", "🎉", "🎤"})
 
-# How long a splash may go quiet before it is no longer counted alive for master
-# election. The live kiosk tab beacons once a second while it plays, so a few
-# missed beacons (a greenlet stall, a heavy transcode) must not dislodge a
-# healthy master, while a dead or restored tab that stops beaming is dropped.
-MASTER_LIVENESS_S = 3.0
-
-# How long a splash may stay quiet before its per-beacon bookkeeping (liveness,
-# last playback) is reaped, so a churn of restored tabs that never deliver a
-# clean disconnect cannot grow those dicts without bound. A registered tab that
-# is merely paused stays in the trust set (splash_connections) and simply reads
-# as not-alive until it beacons again.
-SPLASH_REAP_S = MASTER_LIVENESS_S * 4
-
-
-def _is_alive(sid: str | None, now: float) -> bool:
-    """Whether a splash beat within the liveness window."""
-    if sid is None:
-        return False
-    last = splash_liveness.get(sid)
-    return last is not None and (now - last) <= MASTER_LIVENESS_S
+_state_lock = threading.Lock()
+# sid -> {"room_id": str, "room_code": str, "kind": "participant"|"tv", "actor_id": str, "nickname": str}
+_connected_sockets: dict[str, dict[str, Any]] = {}
+# room_id -> master tv sid
+_room_master_sid: dict[str, str] = {}
+# sid -> last reaction monotonic timestamp
+_reaction_last_sent: dict[str, float] = {}
 
 
-def _is_master_candidate(playback_id: str | None, current_playback_id: str | None) -> bool:
-    """Whether a beacon is from a splash that may hold the master seat.
-
-    The master is a splash playing the playback the server has loaded. When the
-    server has none loaded (nothing playing) any beacon qualifies; once a
-    playback is loaded, the beacon must name it. A beacon that does not name a
-    playback (older clients omit the id) cannot prove it is playing the loaded
-    one, so it cannot hold the seat for a loaded song - a restored tab stuck on
-    a previous song stays out.
-    """
-    if current_playback_id is None:
-        return True
-    return playback_id == current_playback_id
+def socket_room_name(room_id: str) -> str:
+    return f"room:{room_id}"
 
 
-def _is_master_qualified(sid: str | None, now: float, current_playback_id: str | None) -> bool:
-    """Whether the current master is still fit to hold the seat.
-
-    It must be alive and, once the server knows which playback is loaded, it
-    must be the one the master last reported - not a stale, already-ended
-    playback. This is what lets a live tab take the seat from one that is alive
-    but stuck on a previous song.
-    """
-    if sid is None or not _is_alive(sid, now):
-        return False
-    if current_playback_id is None:
-        return True
-    beacon = splash_last_playback.get(sid)
-    return beacon is None or beacon == current_playback_id
+def get_connected_socket_count() -> int:
+    with _state_lock:
+        return len(_connected_sockets)
 
 
-def _reap_quiet_sids(now: float) -> None:
-    """Drop the bookkeeping of sids that have been quiet well past the window.
-
-    Called on each beacon (the liveness signal itself), so the liveness and
-    last-playback dicts stay bounded even when tabs churn without a clean
-    disconnect. The trust set (splash_connections) is never pruned here - it is
-    the registration record, managed by register/disconnect, so a registered
-    tab that pauses must stay eligible to re-take the seat.
-    """
-    for sid in list(splash_liveness):
-        if sid == master_splash_id:
-            continue
-        if now - splash_liveness[sid] > SPLASH_REAP_S:
-            splash_liveness.pop(sid, None)
-            splash_last_playback.pop(sid, None)
+def broadcast_to_room(socketio: SocketIO, room_id: str, event: str, payload: Any = None) -> None:
+    """Emit a Socket.IO event strictly to clients authorized in room_id."""
+    socketio.emit(event, payload, to=socket_room_name(room_id), namespace="/")
 
 
-def _guard(handler: Callable) -> Callable:
-    """Drop an event from a client with no admin session.
+def setup_socket_events(socketio: SocketIO) -> None:
+    @socketio.on("connect")
+    def handle_connect() -> None:
+        logging.debug("Socket connected: %s", request.sid)
 
-    Refusing costs no reply: the only control that sends a host-only event is
-    itself host-only in the template.
-    """
+    @socketio.on("join_party")
+    def handle_join_party(data: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Authenticate socket via HttpOnly cookie and join ONLY that party's room."""
+        if not isinstance(data, dict):
+            return {"ok": False, "error": "Payload inválido."}
 
-    @wraps(handler)
-    def guarded(*args, **kwargs):
-        if not is_admin():
-            logging.warning(f"Refused {handler.__name__}: no admin session")
-            return None
-        return handler(*args, **kwargs)
+        code = sanitize_room_code(data.get("room_code"))
+        mode = str(data.get("mode", "participant")).strip().lower()
+        if not code:
+            return {"ok": False, "error": "Código da festa inválido."}
 
-    return guarded
-
-
-def setup_socket_events(socketio):
-    """Register Socket.IO event handlers.
-
-    Args:
-        socketio: The SocketIO instance.
-    """
-
-    # The route gate is a before_request and never sees this surface, so each
-    # handler names its own audience instead. Registering through neither of
-    # these is the one way to open an event by accident, and the tests fail on
-    # a handler that appears in neither roster.
-    open_to_room = socketio.on
-
-    def host_only(event: str) -> Callable:
-        """Register a handler a guest's emit must not reach."""
-
-        def register(handler: Callable) -> Callable:
-            socketio.on(event)(_guard(handler))
-            return handler
-
-        return register
-
-    @open_to_room("end_song")
-    def end_song(reason: str, playback_id: str | None = None) -> None:
-        """End the current song. /splash is public, so the master seat - not an
-        admin session - is the authority: a non-master emit is dropped."""
         sid = request.sid
-        if sid != master_splash_id:
-            logging.warning(f"Ignoring end_song ({reason}) from non-master splash {sid}")
-            return
-        # "failed to start" is decided server-side (the progress-aware start
-        # watchdog), so a client cannot force it. A splash running an older
-        # script - e.g. a kiosk tab restored from cache - still carries a blind
-        # start timer and would otherwise kill a song that started and is merely
-        # buffering through a long transcode.
-        if reason == "failed to start":
-            logging.info(
-                "Ignoring client 'failed to start'; start failures are decided server-side"
+        with session_scope() as db:
+            room = get_active_room(db, code)
+            if room is None:
+                return {"ok": False, "error": "Festa não encontrada ou encerrada."}
+
+            if mode == "tv":
+                raw_tv = request.cookies.get(tv_cookie_name(room.code))
+                device = authenticate_tv_device(db, room, raw_tv)
+                if device is None:
+                    return {"ok": False, "error": "TV não pareada nesta festa."}
+
+                device.socket_sid = sid
+                device.last_heartbeat_at = utcnow()
+                with _state_lock:
+                    _connected_sockets[sid] = {
+                        "room_id": room.id,
+                        "room_code": room.code,
+                        "kind": "tv",
+                        "actor_id": device.id,
+                        "nickname": device.label,
+                    }
+                    # Elect master if none currently connected for this room
+                    current_master = _room_master_sid.get(room.id)
+                    if not current_master or current_master not in _connected_sockets:
+                        _room_master_sid[room.id] = sid
+                        device.is_master = True
+                    is_master = _room_master_sid.get(room.id) == sid
+
+                join_room(socket_room_name(room.id))
+                snapshot = build_room_snapshot(db, room, None)
+                emit("tv_role", {"is_master": is_master, "device_id": device.id})
+                emit("room_snapshot", snapshot)
+                return {"ok": True, "is_master": is_master}
+
+            # Participant socket
+            raw_token = request.cookies.get(session_cookie_name(room.code))
+            participant, _sess = authenticate_participant(db, room, raw_token)
+            if participant is None:
+                return {"ok": False, "error": "Sessão não autorizada para esta festa."}
+
+            with _state_lock:
+                _connected_sockets[sid] = {
+                    "room_id": room.id,
+                    "room_code": room.code,
+                    "kind": "participant",
+                    "actor_id": participant.id,
+                    "nickname": participant.nickname,
+                }
+            join_room(socket_room_name(room.id))
+            snapshot = build_room_snapshot(db, room, participant)
+            emit("room_snapshot", snapshot)
+            broadcast_to_room(
+                socketio,
+                room.id,
+                "participant_presence",
+                {"participants_count": snapshot["room"]["participants_count"]},
             )
-            return
-        k = get_karaoke_instance()
-        k.playback_controller.end_song(reason, playback_id)
+            return {"ok": True}
 
-    @open_to_room("start_song")
-    def start_song(playback_id: str | None = None) -> None:
-        """Handle start_song WebSocket event when playback begins.
-
-        Args:
-            playback_id: Playback the player is reporting on.
-        """
-        k = get_karaoke_instance()
-        k.playback_controller.start_song(playback_id)
-
-    @open_to_room("register_splash")
-    def register_splash() -> None:
-        """Handle splash screen registration and note the client as alive.
-
-        Registration alone is not what makes a client the master: it only marks
-        the client alive. The seat is held by a client that proves it is playing
-        the current playback, via its position beacon (playback_position), so a
-        dead or restored tab that merely registers cannot claim it.
-        """
-        sid = request.sid
-        splash_connections.add(sid)
-        splash_liveness[sid] = time.monotonic()
-        logging.info(f"Splash screen registered: {sid}")
-
-    @open_to_room("playback_position")
-    def handle_playback_position(position: float, playback_id: str | None = None) -> None:
-        """Handle a splash beacon: a position report that also proves the sender
-        is alive.
-
-        The client only emits this while its video is playing, so each beacon
-        proves the sender is a live, playing splash. The sender is marked alive.
-        If it is a valid master candidate (playing the playback the server has
-        loaded) and the current master is not alive, it takes the seat. The
-        position is accepted only from the master, and a beacon for a playback
-        other than the one loaded is ignored so a late report for an ended song
-        cannot move the position of its successor.
-        """
-        global master_splash_id
-        sid = request.sid
-        # Only a registered splash may prove liveness, take the seat, or set the
-        # authoritative position. A bare beacon from an unregistered client
-        # (another page, a stale or malicious client) must not be able to grab
-        # the master seat.
-        if sid not in splash_connections:
-            return
-        now = time.monotonic()
-        splash_liveness[sid] = now
-        splash_last_playback[sid] = playback_id
-        _reap_quiet_sids(now)
-
-        k = get_karaoke_instance()
-        current_playback_id = k.playback_controller.playback_id
-
-        if _is_master_candidate(playback_id, current_playback_id):
-            # This splash is playing the current playback. If it is not already
-            # master, and the current master is no longer fit to hold the seat
-            # (disconnected, gone quiet, or stuck on an ended playback), this
-            # one takes the seat.
-            if sid != master_splash_id and not _is_master_qualified(
-                master_splash_id, now, current_playback_id
-            ):
-                displaced = master_splash_id
-                master_splash_id = sid
-                # Tell the displaced master it no longer holds the seat, so a
-                # still-connected tab that thought it was the master (and would
-                # otherwise emit end reports) goes back to read-only.
-                if displaced is not None and displaced in splash_connections:
-                    socketio.emit("splash_role", "slave", room=displaced)
-                socketio.emit("splash_role", "master", room=sid)
-                logging.info(
-                    f"Master splash elected by live beacon: {sid} " f"(displaced {displaced})"
-                )
-
-        # Only the master's position is authoritative, and only for the playback
-        # it is playing.
-        if sid == master_splash_id:
-            if (
-                playback_id is not None
-                and current_playback_id is not None
-                and (playback_id != current_playback_id)
-            ):
-                logging.debug(
-                    f"Ignoring position for playback {playback_id} "
-                    f"(current {current_playback_id})"
-                )
-                return
-            k.playback_controller.now_playing_position = position
-            socketio.emit("playback_position", position, include_self=False)
-
-    @open_to_room("disconnect")
+    @socketio.on("disconnect")
     def handle_disconnect() -> None:
-        """Handle Socket.IO client disconnection and clear the client's liveness."""
-        global master_splash_id
         sid = request.sid
-        if sid in splash_connections:
-            splash_connections.remove(sid)
-            splash_liveness.pop(sid, None)
-            splash_last_playback.pop(sid, None)
-            logging.info(f"Splash screen disconnected: {sid}")
-        # If the master disconnected, clear the seat; the next live beacon
-        # reassigns it to a splash that is actually playing the current song.
-        if sid == master_splash_id:
-            master_splash_id = None
-            logging.info("Master splash disconnected, seat will go to a live splash")
+        with _state_lock:
+            info = _connected_sockets.pop(sid, None)
+            _reaction_last_sent.pop(sid, None)
+            if info:
+                room_id = info["room_id"]
+                leave_room(socket_room_name(room_id))
+                if info["kind"] == "tv" and _room_master_sid.get(room_id) == sid:
+                    _room_master_sid.pop(room_id, None)
+                    # Promote another connected TV in the same room if available
+                    for other_sid, other_info in _connected_sockets.items():
+                        if other_info["room_id"] == room_id and other_info["kind"] == "tv":
+                            _room_master_sid[room_id] = other_sid
+                            socketio.emit(
+                                "tv_role",
+                                {"is_master": True, "device_id": other_info["actor_id"]},
+                                to=other_sid,
+                                namespace="/",
+                            )
+                            break
 
-    @host_only("request_mic_devices")
-    def handle_request_mic_devices() -> None:
-        """Client requests the current mic device list from the server."""
-        k = get_karaoke_instance()
-        socketio.emit(
-            "mic_devices_state",
-            k.sound_manager.get_enriched_devices(),
-            room=request.sid,
-        )
-
-    @host_only("request_mic_settings")
-    def handle_request_mic_settings() -> None:
-        """Client requests current mic global settings (latency, echo cancel)."""
-        k = get_karaoke_instance()
-        socketio.emit(
-            "mic_settings_state",
-            k.sound_manager.get_mic_settings_state(),
-            room=request.sid,
-        )
-
-    @host_only("mic_latency_change")
-    def handle_mic_latency_change(data: dict) -> None:
-        """Handle mic latency change from control UI."""
-        k = get_karaoke_instance()
-        latency_ms = int(data.get("latency_ms", 50))
-        state = k.sound_manager.set_latency_ms(latency_ms)
-        socketio.emit("mic_settings_state", state)
-
-    @host_only("mic_echo_cancel_change")
-    def handle_mic_echo_cancel_change(data: dict) -> None:
-        """Handle echo cancellation toggle from control UI."""
-        k = get_karaoke_instance()
-        enabled = bool(data.get("enabled", False))
-        state = k.sound_manager.set_echo_cancel(enabled)
-        socketio.emit("mic_settings_state", state)
-
-    @host_only("mic_refresh")
-    def handle_mic_refresh() -> None:
-        """Re-enumerate mic and output devices server-side and broadcast updated lists."""
-        k = get_karaoke_instance()
-        enriched = k.sound_manager.refresh()
-        socketio.emit("mic_devices_state", enriched)
-
-    @host_only("mic_update")
-    def handle_mic_update(data: dict) -> None:
-        """Handle mic configuration change from control UI.
-
-        Persists settings and activates/deactivates mic server-side.
-        """
-        k = get_karaoke_instance()
-        label = data.get("label", "")
-        device_id = str(data.get("deviceId", ""))
-        enabled = data.get("enabled", False)
-        volume = data.get("volume", 1.0)
-
-        if label:
-            settings = k.sound_manager.load_settings()
-            new_state = {"enabled": enabled, "volume": volume}
-            if settings.get(label) == new_state:
-                return
-            settings[label] = new_state
-            k.sound_manager.save_settings(settings)
-
-        # Activate or deactivate the mic stream server-side
-        if enabled:
-            k.sound_manager.activate(device_id, volume)
-        else:
-            k.sound_manager.deactivate(device_id)
-
-        logging.info(f"Mic update: {label} enabled={enabled} volume={volume}")
-        socketio.emit("mic_update", data)
-
-    _ALLOWED_REACTIONS = {"👏", "❤️", "🔥", "⭐", "🎉", "🎤"}
-    _reaction_last_sent: dict[str, float] = {}
-
-    @open_to_room("send_reaction")
-    def handle_send_reaction(data: dict) -> None:
-        """Broadcast a live audience reaction emoji to the TV splash screen."""
+    @socketio.on("tv_playback_position")
+    def handle_tv_position(data: dict[str, Any] | None = None) -> None:
+        """Accept playback position & duration strictly from the room's master TV."""
         if not isinstance(data, dict):
             return
-        emoji = str(data.get("emoji", "")).strip()
-        if emoji not in _ALLOWED_REACTIONS:
+        sid = request.sid
+        with _state_lock:
+            info = _connected_sockets.get(sid)
+            if not info or info["kind"] != "tv":
+                return
+            room_id = info["room_id"]
+            if _room_master_sid.get(room_id) != sid:
+                # Re-elect if master seat is empty
+                if room_id not in _room_master_sid:
+                    _room_master_sid[room_id] = sid
+                    emit("tv_role", {"is_master": True, "device_id": info["actor_id"]})
+                else:
+                    return
+
+        playback_id = str(data.get("playback_id") or "")
+        try:
+            position = max(0.0, float(data.get("position", 0.0)))
+        except (TypeError, ValueError):
+            return
+        duration = data.get("duration")
+        dur_int = int(duration) if isinstance(duration, (int, float)) and duration > 0 else None
+
+        with session_scope() as db:
+            state = db.get(PlaybackState, room_id)
+            if state is None or not state.playback_id or state.playback_id != playback_id:
+                return
+            state.position_seconds = position
+            if dur_int and not state.duration_seconds:
+                state.duration_seconds = dur_int
+            state.updated_at = utcnow()
+            dev = db.get(PlaybackDevice, info["actor_id"])
+            if dev:
+                dev.last_heartbeat_at = utcnow()
+
+        broadcast_to_room(
+            socketio,
+            room_id,
+            "playback_position",
+            {
+                "playback_id": playback_id,
+                "position_seconds": position,
+                "duration_seconds": dur_int,
+            },
+        )
+
+    @socketio.on("tv_song_ended")
+    def handle_tv_song_ended(data: dict[str, Any] | None = None) -> None:
+        """Advance queue ONLY when reported by the room's authorized master TV."""
+        if not isinstance(data, dict):
             return
         sid = request.sid
-        now = time.monotonic()
-        if now - _reaction_last_sent.get(sid, 0.0) < 0.4:
+        with _state_lock:
+            info = _connected_sockets.get(sid)
+            if not info or info["kind"] != "tv":
+                return
+            room_id = info["room_id"]
+            if _room_master_sid.get(room_id) != sid:
+                return
+
+        playback_id = str(data.get("playback_id") or "")
+        reason = str(data.get("reason") or "complete")[:32]
+        raw_fun = data.get("fun_score")
+        fun_score = int(raw_fun) if isinstance(raw_fun, (int, float)) and 0 <= raw_fun <= 100 else None
+        cfg = current_app.config["APP_CONFIG"]
+
+        with session_scope() as db:
+            room = get_active_room(db, info["room_code"])
+            if room is None or room.id != room_id:
+                return
+            result = finish_current_song(db, room, cfg, playback_id, reason=reason, fun_score=fun_score)
+            if result is None:
+                return
+            snapshot = build_room_snapshot(db, room, None)
+
+        broadcast_to_room(socketio, room_id, "song_finished", result)
+        broadcast_to_room(socketio, room_id, "room_snapshot", snapshot)
+
+    @socketio.on("tv_playback_error")
+    def handle_tv_playback_error(data: dict[str, Any] | None = None) -> None:
+        """Handle unembeddable/unavailable YouTube video reported by authorized master TV."""
+        if not isinstance(data, dict):
             return
-        _reaction_last_sent[sid] = now
-        sender = str(data.get("sender", "")).strip()[:24]
-        socketio.emit("tv_reaction", {"emoji": emoji, "sender": sender})
+        sid = request.sid
+        with _state_lock:
+            info = _connected_sockets.get(sid)
+            if not info or info["kind"] != "tv":
+                return
+            room_id = info["room_id"]
+            if _room_master_sid.get(room_id) != sid:
+                return
+
+        playback_id = str(data.get("playback_id") or "")
+        video_id = str(data.get("video_id") or "")
+        error_code = int(data.get("error_code") or 0)
+        cfg = current_app.config["APP_CONFIG"]
+
+        with session_scope() as db:
+            room = get_active_room(db, info["room_code"])
+            if room is None or room.id != room_id:
+                return
+            if video_id and error_code in (100, 101, 150):
+                mark_video_unembeddable(db, video_id)
+            result = finish_current_song(db, room, cfg, playback_id, reason=f"yt_error_{error_code}")
+            snapshot = build_room_snapshot(db, room, None)
+
+        if result:
+            broadcast_to_room(
+                socketio,
+                room_id,
+                "room_notification",
+                {
+                    "message": "Vídeo indisponível para reprodução incorporada no YouTube. Pulando para a próxima!",
+                    "category": "warning",
+                },
+            )
+            broadcast_to_room(socketio, room_id, "room_snapshot", snapshot)
+
+    @socketio.on("send_reaction")
+    def handle_send_reaction(data: dict[str, Any] | None = None) -> None:
+        """Broadcast live reaction strictly to the sender's authorized room."""
+        if not isinstance(data, dict):
+            return
+        emoji = str(data.get("emoji") or "").strip()
+        if emoji not in ALLOWED_REACTIONS:
+            return
+        sid = request.sid
+        now_m = time.monotonic()
+        with _state_lock:
+            info = _connected_sockets.get(sid)
+            if not info or info["kind"] != "participant":
+                return
+            if now_m - _reaction_last_sent.get(sid, 0.0) < 0.4:
+                return
+            _reaction_last_sent[sid] = now_m
+            room_id = info["room_id"]
+            sender_name = info["nickname"]
+            actor_id = info["actor_id"]
+
+        with session_scope() as db:
+            prefs = db.get(RoomPreference, room_id)
+            if prefs and not prefs.enable_reactions:
+                return
+            db.add(
+                Reaction(
+                    room_id=room_id,
+                    participant_id=actor_id,
+                    emoji=emoji,
+                    sender_name=sender_name,
+                    created_at=utcnow(),
+                )
+            )
+
+        broadcast_to_room(
+            socketio,
+            room_id,
+            "tv_reaction",
+            {"emoji": emoji, "sender": sender_name},
+        )

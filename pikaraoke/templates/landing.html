@@ -1,0 +1,104 @@
+{% extends 'layout.html' %}
+{% block title %}Meu Karaokê Online — Karaokê grátis na TV e celular{% endblock %}
+{% block content %}
+<section class="mko-main section">
+  <div class="container is-max-desktop">
+    <div class="box p-5 p-6-tablet">
+      <div class="has-text-centered mb-6">
+        <img src="{{ url_for('public.logo_image') }}" alt="Meu Karaokê Online" style="max-width: 280px; height: auto;" class="mb-3">
+        <div class="mb-3">
+          <span class="tag is-primary is-medium is-rounded has-text-weight-bold">
+            <i class="ph ph-globe mr-1"></i> 100% Online &bull; Gratuito &bull; Sem Cadastro
+          </span>
+        </div>
+        <h1 class="title is-2 has-text-weight-bold mb-3">Sua festa de karaokê em qualquer tela</h1>
+        <p class="subtitle is-5 has-text-grey-light mx-auto" style="max-width: 560px;">
+          Abra na Smart TV, computador ou tablet, compartilhe o QR Code e deixe todo mundo escolher músicas pelo próprio celular.
+        </p>
+      </div>
+
+      <div class="columns is-variable is-5 mb-6">
+        <div class="column">
+          <div class="card" style="height: 100%;">
+            <div class="card-content has-text-centered p-5">
+              <span class="icon is-large has-text-success mb-3" style="font-size: 2.5rem;">
+                <i class="ph ph-microphone-stage"></i>
+              </span>
+              <h2 class="title is-4 mb-2">Criar uma festa</h2>
+              <p class="has-text-grey-light mb-5">
+                Gere sua sala em segundos com QR Code, tela da TV e controle total da fila.
+              </p>
+              <a href="{{ url_for('public.create_party') }}" class="button is-success is-medium is-fullwidth has-text-weight-bold">
+                <span class="icon"><i class="ph ph-plus-circle"></i></span>
+                <span>Criar festa agora</span>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <div class="column">
+          <div class="card" style="height: 100%;">
+            <div class="card-content has-text-centered p-5">
+              <span class="icon is-large has-text-link mb-3" style="font-size: 2.5rem;">
+                <i class="ph ph-qr-code"></i>
+              </span>
+              <h2 class="title is-4 mb-2">Entrar em uma festa</h2>
+              <p class="has-text-grey-light mb-4">
+                Digite o código de 6 caracteres exibido na TV ou escaneie o QR Code.
+              </p>
+              <form action="{{ url_for('public.join_party') }}" method="get" class="field has-addons">
+                <div class="control is-expanded">
+                  <input class="input is-medium mko-code-badge has-text-centered" type="text" name="codigo" maxlength="6" placeholder="EX: K7M2X9" required style="text-transform: uppercase;">
+                </div>
+                <div class="control">
+                  <button type="submit" class="button is-primary is-medium has-text-weight-bold">
+                    Entrar
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="columns is-multiline has-text-centered mb-5">
+        <div class="column is-4">
+          <span class="icon is-medium has-text-warning mb-2" style="font-size: 1.8rem;"><i class="ph ph-television"></i></span>
+          <p class="has-text-weight-bold">1. Abra na TV</p>
+          <p class="is-size-7 has-text-grey-light">Reprodução direta pelo YouTube na Smart TV, PC ou HDMI.</p>
+        </div>
+        <div class="column is-4">
+          <span class="icon is-medium has-text-info mb-2" style="font-size: 1.8rem;"><i class="ph ph-device-mobile"></i></span>
+          <p class="has-text-weight-bold">2. Celular vira controle</p>
+          <p class="is-size-7 has-text-grey-light">Convidados pesquisam músicas, entram na fila e mandam reações.</p>
+        </div>
+        <div class="column is-4">
+          <span class="icon is-medium has-text-success mb-2" style="font-size: 1.8rem;"><i class="ph ph-trophy"></i></span>
+          <p class="has-text-weight-bold">3. Ranking &amp; Votação</p>
+          <p class="is-size-7 has-text-grey-light">Rodízio justo, modo dueto, pontuação lúdica e nota da plateia.</p>
+        </div>
+      </div>
+
+      <hr>
+      <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap" style="gap: 0.75rem;">
+        <p class="is-size-7 has-text-grey-light">
+          Prefere rodar offline com acervo local no computador?
+          <a href="{{ desktop_url }}" target="_blank" rel="noopener" class="has-text-link has-text-weight-semibold">
+            Conheça o Meu Karaokê Desktop <i class="ph ph-arrow-square-out"></i>
+          </a>
+        </p>
+        <div class="is-size-7">
+          <a href="{{ url_for('public.privacy') }}" class="mr-3">Privacidade</a>
+          <a href="{{ url_for('public.terms') }}" class="mr-3">Termos</a>
+          <button type="button" class="button is-small is-ghost p-0" onclick="window.mkoToggleTheme()" title="Alternar tema">
+            <i class="ph ph-moon-stars"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<footer class="mko-footer">
+  Meu Karaokê Online &bull; Projeto independente baseado no PiKaraoke (GPL-3.0)
+</footer>
+{% endblock %}
