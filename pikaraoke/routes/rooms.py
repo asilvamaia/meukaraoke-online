@@ -39,10 +39,16 @@ bp = Blueprint("rooms", __name__)
 
 
 def _list_bg_videos() -> list[dict[str, str]]:
+    videos = [
+        {
+            "filename": "palco_lilas_dourado",
+            "url": url_for("static", filename="images/bg_palco_lilas.jpg"),
+            "label": "✨ Palco Lilás & Dourado (Animado)",
+        }
+    ]
     video_dir = Path(current_app.root_path) / "static" / "video"
     if not video_dir.exists():
-        return []
-    videos = []
+        return videos
     for p in sorted(video_dir.glob("*.mp4")):
         if p.name == "test_autoplay.mp4":
             continue

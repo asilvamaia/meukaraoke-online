@@ -276,7 +276,7 @@ class RoomPreference(Base):
     show_splash_clock: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     screensaver_timeout: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
     bg_video_choice: Mapped[str] = mapped_column(
-        String(64), nullable=False, default="night_sea.mp4"
+        String(64), nullable=False, default="palco_lilas_dourado"
     )
     disable_bg_video: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     disable_bg_music: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)

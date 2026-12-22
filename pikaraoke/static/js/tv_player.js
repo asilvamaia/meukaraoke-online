@@ -67,12 +67,20 @@
     document.getElementById("tv-clock").style.display = prefs.show_splash_clock ? "inline-flex" : "none";
 
     const bgVideo = document.getElementById("bg-video");
-    if (prefs.disable_bg_video || !cfg.bgVideos.length) {
+    const palcoFx = document.getElementById("palco-stage-fx");
+    const choice = prefs.bg_video_choice || "palco_lilas_dourado";
+    if (prefs.disable_bg_video) {
       bgVideo.pause();
       bgVideo.style.display = "none";
-    } else {
+      if (palcoFx) palcoFx.style.display = "none";
+    } else if (choice === "palco_lilas_dourado") {
+      bgVideo.pause();
+      bgVideo.style.display = "none";
+      if (palcoFx) palcoFx.style.display = "block";
+    } else if (cfg.bgVideos.length) {
+      if (palcoFx) palcoFx.style.display = "none";
       bgVideo.style.display = "block";
-      const match = cfg.bgVideos.find((v) => v.filename === prefs.bg_video_choice) || cfg.bgVideos[0];
+      const match = cfg.bgVideos.find((v) => v.filename === choice && v.filename.endsWith(".mp4")) || cfg.bgVideos.find((v) => v.filename.endsWith(".mp4"));
       if (match && bgVideo.getAttribute("src") !== match.url) {
         bgVideo.setAttribute("src", match.url);
         if (tvActivated) bgVideo.play().catch(() => {});

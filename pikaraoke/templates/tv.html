@@ -310,6 +310,88 @@
     html[data-theme="light"] #bg-video {
       opacity: 0.14;
     }
+    /* ---- Animated Palco Lilás & Dourado Stage Backdrop ---- */
+    #palco-stage-fx {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      overflow: hidden;
+      pointer-events: none;
+      display: none;
+    }
+    #palco-bg-img {
+      position: absolute;
+      inset: -4%;
+      width: 108%;
+      height: 108%;
+      object-fit: cover;
+      opacity: 0.78;
+      animation: palcoKenBurns 22s ease-in-out infinite alternate;
+      will-change: transform;
+    }
+    @keyframes palcoKenBurns {
+      0% { transform: scale(1.0) translate3d(0%, 0%, 0); }
+      100% { transform: scale(1.07) translate3d(-1.5%, -1%, 0); }
+    }
+    .palco-beam {
+      position: absolute;
+      top: -20%;
+      width: 38vw;
+      height: 145vh;
+      filter: blur(42px);
+      mix-blend-mode: screen;
+      transform-origin: 50% 0%;
+      opacity: 0.52;
+      will-change: transform;
+    }
+    .palco-beam-violet {
+      left: 8%;
+      background: linear-gradient(180deg, rgba(185, 138, 247, 0.75) 0%, rgba(112, 55, 163, 0.25) 55%, transparent 100%);
+      animation: beamSweepLeft 9s ease-in-out infinite alternate;
+    }
+    .palco-beam-gold {
+      right: 8%;
+      background: linear-gradient(180deg, rgba(255, 225, 109, 0.70) 0%, rgba(255, 199, 216, 0.22) 55%, transparent 100%);
+      animation: beamSweepRight 11s ease-in-out infinite alternate;
+    }
+    @keyframes beamSweepLeft {
+      0% { transform: rotate(-18deg) scaleX(0.95); opacity: 0.38; }
+      50% { opacity: 0.62; }
+      100% { transform: rotate(16deg) scaleX(1.1); opacity: 0.42; }
+    }
+    @keyframes beamSweepRight {
+      0% { transform: rotate(20deg) scaleX(1.05); opacity: 0.42; }
+      50% { opacity: 0.65; }
+      100% { transform: rotate(-15deg) scaleX(0.92); opacity: 0.36; }
+    }
+    .palco-bokeh {
+      position: absolute;
+      bottom: -24px;
+      border-radius: 50%;
+      pointer-events: none;
+      animation: bokehFloat linear infinite;
+      will-change: transform, opacity;
+    }
+    @keyframes bokehFloat {
+      0% { transform: translateY(0) scale(0.7); opacity: 0; }
+      15% { opacity: 0.7; }
+      80% { opacity: 0.55; }
+      100% { transform: translateY(-108vh) scale(1.15); opacity: 0; }
+    }
+    html[data-theme="light"] #palco-bg-img {
+      opacity: 0.26;
+      filter: saturate(1.1) brightness(1.22);
+    }
+    html[data-theme="light"] .palco-beam {
+      mix-blend-mode: multiply;
+      opacity: 0.16;
+    }
+    html[data-theme="light"] .palco-beam-violet {
+      background: linear-gradient(180deg, rgba(185, 138, 247, 0.65) 0%, transparent 90%);
+    }
+    html[data-theme="light"] .palco-beam-gold {
+      background: linear-gradient(180deg, rgba(255, 225, 109, 0.75) 0%, transparent 90%);
+    }
     html[data-theme="light"] .stroke {
       text-shadow: none;
     }
@@ -383,6 +465,20 @@
 <body>
   <div id="bg-video-container" class="tv-layer">
     <video id="bg-video" playsinline webkit-playsinline muted loop></video>
+  </div>
+
+  <div id="palco-stage-fx" aria-hidden="true">
+    <img id="palco-bg-img" src="{{ url_for('static', filename='images/bg_palco_lilas.jpg') }}" alt="">
+    <div class="palco-beam palco-beam-violet"></div>
+    <div class="palco-beam palco-beam-gold"></div>
+    <span class="palco-bokeh" style="left:12%;width:10px;height:10px;background:#ffe16d;animation-duration:13s;animation-delay:0s;"></span>
+    <span class="palco-bokeh" style="left:26%;width:16px;height:16px;background:#eee1ff;animation-duration:17s;animation-delay:2s;"></span>
+    <span class="palco-bokeh" style="left:41%;width:8px;height:8px;background:#ffc7d8;animation-duration:12s;animation-delay:4s;"></span>
+    <span class="palco-bokeh" style="left:58%;width:14px;height:14px;background:#ffe16d;animation-duration:16s;animation-delay:1s;"></span>
+    <span class="palco-bokeh" style="left:72%;width:12px;height:12px;background:#b98af7;animation-duration:14s;animation-delay:3s;"></span>
+    <span class="palco-bokeh" style="left:85%;width:9px;height:9px;background:#ffe16d;animation-duration:15s;animation-delay:5s;"></span>
+    <span class="palco-bokeh" style="left:33%;width:11px;height:11px;background:#ffe16d;animation-duration:19s;animation-delay:6s;"></span>
+    <span class="palco-bokeh" style="left:65%;width:15px;height:15px;background:#ffc7d8;animation-duration:18s;animation-delay:7s;"></span>
   </div>
 
   <div id="yt-container" class="tv-layer">
@@ -542,6 +638,6 @@
   <script src="{{ url_for('static', filename='screensaver.js', v='2') }}"></script>
   <script src="{{ url_for('static', filename='score.js') }}"></script>
   <script src="https://www.youtube.com/iframe_api"></script>
-  <script src="{{ url_for('static', filename='js/tv_player.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/tv_player.js', v='2') }}"></script>
 </body>
 </html>
