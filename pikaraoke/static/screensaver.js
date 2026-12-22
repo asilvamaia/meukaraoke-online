@@ -1,59 +1,80 @@
-let x = 0,
-  y = 0,
-  dirX = 1,
-  dirY = 1;
-const speed = 1;
-const pallete = ["#ff8800", "#e124ff", "#6a19ff", "#ff2188"];
-let prevColorChoiceIndex = 0;
+/* Meu Karaokê Online — Smooth 60fps Brand Screensaver */
+(function () {
+  let x = 40;
+  let y = 40;
+  let dirX = 1;
+  let dirY = 1;
+  const speed = 1.15;
+  const accents = [
+    { border: "#b98af7", glow: "rgba(185, 138, 247, 0.32)" },
+    { border: "#ffe16d", glow: "rgba(255, 225, 109, 0.28)" },
+    { border: "#ffc7d8", glow: "rgba(255, 199, 216, 0.30)" },
+    { border: "#72c5a8", glow: "rgba(114, 197, 168, 0.30)" },
+  ];
+  let colorIdx = 0;
+  let animationId = null;
+  let animationRunning = false;
 
-let animationId = null;
-let animationRunning = false;
-var fps = 30;
+  function applyNextAccent(dvd) {
+    colorIdx = (colorIdx + 1) % accents.length;
+    const acc = accents[colorIdx];
+    dvd.style.borderColor = acc.border;
+    dvd.style.boxShadow = `0 18px 48px rgba(0, 0, 0, 0.55), 0 0 28px ${acc.glow}`;
+  }
 
-function getNewRandomColor() {
-  const currentPallete = [...pallete];
-  currentPallete.splice(prevColorChoiceIndex, 1);
-  const colorChoiceIndex = Math.floor(Math.random() * currentPallete.length);
-  prevColorChoiceIndex =
-    colorChoiceIndex < prevColorChoiceIndex
-      ? colorChoiceIndex
-      : colorChoiceIndex + 1;
-  const colorChoice = currentPallete[colorChoiceIndex];
-  return colorChoice;
-}
+  function animate() {
+    if (!animationRunning) return;
+    const dvd = document.getElementById("dvd");
+    if (!dvd) return;
 
-function animate() {
-  setTimeout(() => {
-    let dvd = document.getElementById("dvd");
-    const screenHeight = document.body.clientHeight;
-    const screenWidth = document.body.clientWidth;
-    if (!dvd.style.backgroundColor) dvd.style.backgroundColor = pallete[0];
-    const dvdWidth = dvd.clientWidth;
-    const dvdHeight = dvd.clientHeight;
+    const maxW = Math.max(0, window.innerWidth - dvd.offsetWidth);
+    const maxH = Math.max(0, window.innerHeight - dvd.offsetHeight);
 
-    if (y + dvdHeight >= screenHeight || y < 0) {
-      dirY *= -1;
-      dvd.style.backgroundColor = getNewRandomColor();
-    }
-    if (x + dvdWidth >= screenWidth || x < 0) {
-      dirX *= -1;
-
-      dvd.style.backgroundColor = getNewRandomColor();
-    }
     x += dirX * speed;
     y += dirY * speed;
-    dvd.style.left = x + "px";
-    dvd.style.top = y + "px";
-    animationRunning && window.requestAnimationFrame(animate);
-  }, 1000 / fps);
-}
 
-function startScreensaver() {
-  animationRunning = true;
-  animationId = window.requestAnimationFrame(animate);
-}
+    let bounced = false;
+    if (x <= 0) {
+      x = 0;
+      dirX = 1;
+      bounced = true;
+    } else if (x >= maxW) {
+      x = maxW;
+      dirX = -1;
+      bounced = true;
+    }
+    if (y <= 0) {
+      y = 0;
+      dirY = 1;
+      bounced = true;
+    } else if (y >= maxH) {
+      y = maxH;
+      dirY = -1;
+      bounced = true;
+    }
 
-function stopScreensaver() {
-  animationRunning = false;
-  window.cancelAnimationFrame(animationId);
-}
+    if (bounced) applyNextAccent(dvd);
+    dvd.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    animationId = window.requestAnimationFrame(animate);
+  }
+
+  window.startScreensaver = function () {
+    if (animationRunning) return;
+    animationRunning = true;
+    const dvd = document.getElementById("dvd");
+    if (dvd) {
+      const acc = accents[colorIdx];
+      dvd.style.borderColor = acc.border;
+      dvd.style.boxShadow = `0 18px 48px rgba(0, 0, 0, 0.55), 0 0 28px ${acc.glow}`;
+    }
+    animationId = window.requestAnimationFrame(animate);
+  };
+
+  window.stopScreensaver = function () {
+    animationRunning = false;
+    if (animationId != null) {
+      window.cancelAnimationFrame(animationId);
+      animationId = null;
+    }
+  };
+})();

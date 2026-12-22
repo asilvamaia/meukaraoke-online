@@ -1,33 +1,88 @@
-body {
-  margin: 0;
-  box-sizing: border-box;
-  overflow: hidden;
-}
+/* Meu Karaokê Online — Elegant Brand Screensaver */
 
 #screensaver {
-  position: absolute;
-  left: 0px;
-  top: 0px;
-  z-index: 10;
-  height: 100vh;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
   width: 100vw;
-  background-color: #111;
+  height: 100vh;
+  background: radial-gradient(ellipse at 75% 15%, rgba(112, 55, 163, 0.55) 0%, transparent 60%),
+              radial-gradient(ellipse at 18% 85%, rgba(255, 225, 109, 0.14) 0%, transparent 55%),
+              #140d21;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 #dvd {
-  position: absolute;
-  left: 0px;
-  top: 0px;
-  height: 200px;
-  width: 420px;
-  z-index: 11;
-  border-radius: 10px;
+  position: fixed;
+  left: 0;
+  top: 0;
   display: flex;
-  justify-content: right;
-  align-items: flex-end;
-  padding: 10px;
-  background-image: var(--pikaraoke-logo-url);
-  background-repeat: no-repeat;
-  background-size: 300px;
-  background-position: contain;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 1.25rem 1.65rem;
+  border-radius: 26px;
+  background: rgba(31, 20, 51, 0.86);
+  border: 2px solid #b98af7;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), 0 0 28px rgba(185, 138, 247, 0.25);
+  backdrop-filter: blur(12px);
+  color: #f8f2ff;
+  will-change: transform;
+  transition: border-color 0.6s ease, box-shadow 0.6s ease;
+}
+
+.ss-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  font-family: "Bricolage Grotesque", sans-serif;
+  font-weight: 800;
+  font-size: 1.85rem;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ss-brand img {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: block;
+}
+
+.ss-brand strong {
+  color: #ffe16d;
+}
+
+.ss-subtitle {
+  font-family: "DM Sans", sans-serif;
+  font-size: 0.82rem;
+  color: #cbbad9;
+  margin-top: 0.35rem;
+}
+
+.ss-qr-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-left: 1.1rem;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.ss-qr-wrap img {
+  width: 78px;
+  height: 78px;
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 4px;
+  display: block;
+}
+
+.ss-code {
+  margin-top: 0.3rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #ffe16d;
 }
