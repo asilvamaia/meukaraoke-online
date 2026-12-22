@@ -11,7 +11,7 @@
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/microphone.png') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='images/microphone.png') }}">
-  <script>
+  <script nonce="{{ csp_nonce }}">
     (function () {
       try {
         var saved = localStorage.getItem("meukaraoke-online-theme");
@@ -76,7 +76,7 @@
   <div class="mko-shell">
     {% block content %}{% endblock %}
   </div>
-  <script>
+  <script nonce="{{ csp_nonce }}">
     window.mkoEscape = function (text) {
       if (text == null) return "";
       return String(text).replace(/[&<>"']/g, function (c) {
@@ -101,6 +101,17 @@
       html.setAttribute("data-theme", next);
       try { localStorage.setItem("meukaraoke-online-theme", next); } catch (e) {}
     };
+    // Global click delegation for theme toggle and modal dismissal (no inline onclick needed)
+    document.addEventListener("click", function (e) {
+      if (e.target.closest(".js-toggle-theme")) {
+        window.mkoToggleTheme();
+      }
+      var closeTarget = e.target.closest("[data-close-modal]");
+      if (closeTarget) {
+        var modal = document.getElementById(closeTarget.getAttribute("data-close-modal"));
+        if (modal) modal.classList.remove("is-active");
+      }
+    });
     // Prevent accidental double-tap zoom and pinch-zoom on iOS Safari
     document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, { passive: false });
     var _lastTouchEnd = 0;

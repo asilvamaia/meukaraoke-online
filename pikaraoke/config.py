@@ -62,6 +62,7 @@ class Config:
     platform_admin_password: str
     port: int
     cookie_secure: bool
+    trust_proxy_hops: int
     cors_allowed_origins: list[str] | str
     max_content_length: int
     log_level: str
@@ -73,7 +74,11 @@ class Config:
 
         secret_key = os.environ.get("SECRET_KEY", "").strip()
         if not secret_key:
+            if is_prod:
+                raise RuntimeError("SECRET_KEY é obrigatória em produção (APP_ENV=production).")
             secret_key = secrets.token_urlsafe(48)
+        elif is_prod and len(secret_key) < 24:
+            raise RuntimeError("SECRET_KEY deve ter ao menos 24 caracteres em produção.")
 
         raw_db = os.environ.get("DATABASE_URL", "").strip()
         if not raw_db:
@@ -81,6 +86,14 @@ class Config:
         database_url = _normalize_database_url(raw_db)
 
         public_base_url = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/")
+        if is_prod and not public_base_url:
+            raise RuntimeError("PUBLIC_BASE_URL é obrigatória em produção.")
+
+        cookie_secure = _env_bool("COOKIE_SECURE", is_prod)
+        if is_prod and not cookie_secure:
+            raise RuntimeError("COOKIE_SECURE deve ser true em produção.")
+
+        trust_proxy_hops = max(0, min(5, _env_int("TRUST_PROXY_HOPS", 1 if is_prod else 0)))
         cors_raw = os.environ.get("CORS_ALLOWED_ORIGINS", "").strip()
         if cors_raw:
             cors_origins: list[str] | str = [o.strip() for o in cors_raw.split(",") if o.strip()]
@@ -113,7 +126,8 @@ class Config:
             session_ttl_seconds=_env_int("SESSION_TTL_SECONDS", 24 * 3600),
             platform_admin_password=os.environ.get("PLATFORM_ADMIN_PASSWORD", "").strip(),
             port=_env_int("PORT", 8080),
-            cookie_secure=_env_bool("COOKIE_SECURE", is_prod),
+            cookie_secure=cookie_secure,
+            trust_proxy_hops=trust_proxy_hops,
             cors_allowed_origins=cors_origins,
             max_content_length=_env_int("MAX_CONTENT_LENGTH", 512 * 1024),  # 512 KB
             log_level=os.environ.get("LOG_LEVEL", "INFO").strip().upper(),

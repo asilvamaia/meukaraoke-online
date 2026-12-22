@@ -174,7 +174,7 @@
         <span class="is-hidden-mobile">Anfitrião</span>
       </a>
       {% endif %}
-      <button type="button" class="button is-dark" onclick="window.mkoToggleTheme()" title="Tema Claro/Escuro">
+      <button type="button" class="button is-dark js-toggle-theme" title="Tema Claro/Escuro">
         <span class="icon"><i class="ph ph-moon-stars"></i></span>
       </button>
     </div>
@@ -376,7 +376,7 @@
 
 <!-- Share QR Code / Welcome Modal -->
 <div id="share-modal" class="modal {% if is_new_party %}is-active{% endif %}">
-  <div class="modal-background" onclick="document.getElementById('share-modal').classList.remove('is-active')"></div>
+  <div class="modal-background" data-close-modal="share-modal"></div>
   <div class="modal-content box p-5 has-text-centered" style="max-width: 460px;">
     <h3 class="title is-4 mb-2">{% if is_new_party %}Festa Criada! 🎉{% else %}Convidar para a Festa{% endif %}</h3>
     <p class="is-size-7 has-text-grey-light mb-3">Compartilhe o QR Code ou código abaixo para os convidados escolherem músicas:</p>
@@ -409,7 +409,7 @@
     </div>
     {% endif %}
 
-    <button type="button" class="button is-success is-fullwidth" onclick="document.getElementById('share-modal').classList.remove('is-active')">
+    <button type="button" class="button is-success is-fullwidth" data-close-modal="share-modal">
       Começar a escolher músicas
     </button>
   </div>
@@ -417,7 +417,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
   window.MKO_ROOM_CONFIG = {
     roomCode: {{ room_code | tojson }},
     csrfToken: {{ csrf_token | tojson }},

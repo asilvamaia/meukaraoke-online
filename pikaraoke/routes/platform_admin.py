@@ -302,6 +302,9 @@ def login():
 
 @bp.route("/logout", methods=["POST"])
 def logout():
+    err = _check_admin_and_csrf()
+    if err:
+        return err
     session.pop("mko_platform_admin", None)
     session.pop("mko_platform_csrf", None)
     return redirect(url_for("platform_admin.dashboard"))

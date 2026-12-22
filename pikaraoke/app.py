@@ -18,7 +18,7 @@ from pikaraoke.lib.branding import APP_NAME
 from pikaraoke.routes import ALL_BLUEPRINTS
 from pikaraoke.routes.platform_admin import RingBufferHandler
 from pikaraoke.routes.socket_events import setup_socket_events
-from pikaraoke.security import RateLimiter, apply_security_headers
+from pikaraoke.security import RateLimiter, apply_security_headers, get_csp_nonce
 from pikaraoke.services.catalog_service import seed_initial_catalog
 from pikaraoke.services.room_service import cleanup_expired_rooms
 from pikaraoke.services.youtube_service import YouTubeService
@@ -91,7 +91,11 @@ def create_app(
         template_folder=str(Path(__file__).parent / "templates"),
         static_folder=str(Path(__file__).parent / "static"),
     )
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+    if cfg.trust_proxy_hops > 0:
+        hops = cfg.trust_proxy_hops
+        app.wsgi_app = ProxyFix(
+            app.wsgi_app, x_for=hops, x_proto=hops, x_host=hops, x_prefix=hops
+        )
 
     app.secret_key = cfg.secret_key
     app.config["APP_CONFIG"] = cfg
@@ -122,6 +126,10 @@ def create_app(
 
     for bp in ALL_BLUEPRINTS:
         app.register_blueprint(bp)
+
+    @app.context_processor
+    def _inject_csp_nonce():
+        return {"csp_nonce": get_csp_nonce()}
 
     @app.after_request
     def _security_headers(response):

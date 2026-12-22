@@ -156,7 +156,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
 (function () {
   const apiBase = "/api/rooms/" + encodeURIComponent({{ room_code | tojson }});
   const csrfToken = {{ csrf_token | tojson }};

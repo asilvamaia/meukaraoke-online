@@ -350,7 +350,7 @@
     </div>
   </div>
 
-  <script>
+  <script nonce="{{ csp_nonce }}">
     window.MKO_TV_CONFIG = {
       roomCode: {{ room_code | tojson }},
       roomName: {{ room_name | tojson }},

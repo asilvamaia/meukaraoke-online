@@ -36,6 +36,7 @@ def app_and_socketio(tmp_path):
         platform_admin_password="SuperStrongTestPassword!123",
         port=8080,
         cookie_secure=False,
+        trust_proxy_hops=0,
         cors_allowed_origins="*",
         max_content_length=512 * 1024,
         log_level="WARNING",

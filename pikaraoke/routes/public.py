@@ -210,23 +210,12 @@ def terms():
 @bp.route("/health")
 def health():
     db_ok = check_db_health()
-    active_rooms = 0
-    if db_ok:
-        try:
-            with session_scope() as db:
-                active_rooms = db.execute(
-                    select(func.count(Room.id)).where(Room.status == "active")
-                ).scalar_one()
-        except Exception:
-            pass
     status_code = 200 if db_ok else 503
     return (
         jsonify(
             {
                 "status": "ok" if db_ok else "degraded",
                 "database": "ok" if db_ok else "error",
-                "version": VERSION,
-                "active_rooms": active_rooms,
             }
         ),
         status_code,

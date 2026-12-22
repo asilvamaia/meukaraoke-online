@@ -252,12 +252,16 @@ def api_popular(code: str):
 @bp.route("/playlist-import", methods=["POST"])
 def api_playlist_import(code: str):
     cfg = current_app.config["APP_CONFIG"]
+    limiter = current_app.config["RATE_LIMITER"]
     with session_scope() as db:
-        room, _p, _s, err = _require_participant(
+        room, participant, _s, err = _require_participant(
             db, code, require_role=("host", "kj"), require_csrf=True
         )
         if err:
             return err
+        assert room is not None and participant is not None
+        if not limiter.allow(f"pl_import:{room.id}:{participant.id}", limit=5, window_seconds=600):
+            return jsonify({"ok": False, "error": "Limite de importações atingido. Aguarde alguns minutos."}), 429
         body = request.get_json(silent=True) or {}
         url = str(body.get("playlist_url", "")).strip()
         imp = YouTubeService(cfg).import_playlist(db, url, max_pages=1)
@@ -279,11 +283,14 @@ def api_playlist_import(code: str):
 @bp.route("/queue", methods=["POST"])
 def api_enqueue(code: str):
     cfg = current_app.config["APP_CONFIG"]
+    limiter = current_app.config["RATE_LIMITER"]
     with session_scope() as db:
         room, participant, _s, err = _require_participant(db, code, require_csrf=True)
         if err:
             return err
         assert room is not None and participant is not None
+        if not limiter.allow(f"enqueue:{room.id}:{participant.id}", limit=20, window_seconds=60):
+            return jsonify({"ok": False, "error": "Muitos pedidos seguidos. Aguarde um instante."}), 429
         body = request.get_json(silent=True) or {}
         raw_video = str(body.get("video_id") or body.get("url") or "").strip()
         vid = extract_youtube_video_id(raw_video)

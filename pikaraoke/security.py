@@ -11,7 +11,7 @@ import time
 from collections import deque
 from urllib.parse import parse_qs, urlparse
 
-from flask import Response, current_app, request
+from flask import Response, current_app, g, request
 
 ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 ROOM_CODE_LENGTH = 6
@@ -121,11 +121,17 @@ def extract_youtube_playlist_id(raw: str | None) -> str | None:
 
 
 def get_client_ip() -> str:
-    """Resolve client IP respecting reverse-proxy X-Forwarded-For."""
-    forwarded = request.headers.get("X-Forwarded-For", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()[:64]
+    """Resolve client IP strictly from request.remote_addr (set by ProxyFix only when trusted)."""
     return (request.remote_addr or "127.0.0.1")[:64]
+
+
+def get_csp_nonce() -> str:
+    """Return a per-request cryptographic nonce for strict CSP script-src."""
+    nonce = getattr(g, "csp_nonce", None)
+    if not nonce:
+        nonce = secrets.token_urlsafe(16)
+        g.csp_nonce = nonce
+    return nonce
 
 
 def session_cookie_name(room_code: str) -> str:
@@ -208,14 +214,15 @@ class RateLimiter:
 
 
 def apply_security_headers(response: Response) -> Response:
-    """Attach mandatory security headers to every HTTP response."""
+    """Attach mandatory security headers with nonce-based strict CSP (no unsafe-inline scripts)."""
+    nonce = get_csp_nonce()
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Permissions-Policy", "camera=(), geolocation=(), payment=()")
     csp = (
         "default-src 'self'; "
-        "script-src 'self' 'unsafe-inline' https://www.youtube.com https://s.ytimg.com; "
+        f"script-src 'self' 'nonce-{nonce}' https://www.youtube.com https://s.ytimg.com; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         "font-src 'self' https://fonts.gstatic.com data:; "
         "img-src 'self' data: https://i.ytimg.com https://img.youtube.com https://yt3.ggpht.com; "

@@ -81,8 +81,60 @@ def test_security_headers_present(client):
     resp = client.get("/")
     assert resp.headers.get("X-Content-Type-Options") == "nosniff"
     assert resp.headers.get("X-Frame-Options") == "SAMEORIGIN"
-    assert "Content-Security-Policy" in resp.headers
+    csp = resp.headers.get("Content-Security-Policy", "")
+    assert "script-src 'self' 'nonce-" in csp
+    # Ensure unsafe-inline is NOT present in script-src
+    script_directive = [d.strip() for d in csp.split(";") if d.strip().startswith("script-src")][0]
+    assert "'unsafe-inline'" not in script_directive
     assert "Referrer-Policy" in resp.headers
+
+
+def test_forged_xff_cannot_bypass_rate_limit(app):
+    c = app.test_client()
+    # Exhaust join rate limit (25/min) while spoofing a different X-Forwarded-For every request
+    statuses = []
+    for i in range(27):
+        resp = c.post(
+            "/entrar",
+            json={"room_code": "NOPE99", "nickname": "Bot"},
+            headers={"X-Forwarded-For": f"10.0.0.{i + 1}"},
+        )
+        statuses.append(resp.status_code)
+    assert 429 in statuses
+
+
+def test_websocket_numeric_validation_and_health_and_logout_csrf(app, socketio):
+    # /health should not leak version or active_rooms
+    h = app.test_client().get("/health").get_json()
+    assert set(h.keys()) == {"status", "database"}
+
+    # /plataforma/logout requires CSRF
+    adm = app.test_client()
+    adm.post("/plataforma/login", data={"password": "SuperStrongTestPassword!123"})
+    assert adm.post("/plataforma/logout").status_code == 403
+
+    # WebSocket rejects inf/nan/huge positions without crashing
+    host = app.test_client()
+    r = host.post("/criar", json={"room_name": "NumVal", "host_nickname": "Ana"}).get_json()
+    code, pin = r["room_code"], r["tv_pairing_pin"]
+    tv = app.test_client()
+    tv.post(f"/tv/{code}/parear", json={"pairing_pin": pin})
+    ws_tv = socketio.test_client(app, flask_test_client=tv)
+    ws_tv.emit("join_party", {"room_code": code, "mode": "tv"})
+    ws_tv.emit("tv_playback_position", {"playback_id": "x", "position": float("inf"), "duration": float("nan")})
+    ws_tv.emit("tv_playback_error", {"playback_id": "x", "video_id": "dQw4w9WgXcQ", "error_code": "not-a-number"})
+    assert ws_tv.is_connected()
+
+
+def test_production_config_requires_secrets(monkeypatch):
+    import pytest
+    from pikaraoke.config import Config
+
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("PUBLIC_BASE_URL", raising=False)
+    with pytest.raises(RuntimeError):
+        Config.from_env()
 
 
 def test_ssrf_and_sanitization():

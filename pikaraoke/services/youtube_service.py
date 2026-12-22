@@ -11,7 +11,7 @@ import time
 from typing import Any
 
 import requests
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -99,18 +99,25 @@ def record_quota_usage(
     import_calls: int = 0,
     api_errors: int = 0,
 ) -> ApiQuotaUsage:
+    """Atomically increment daily quota counters (safe under multi-worker concurrency)."""
     row = get_or_create_quota_row(db)
-    row.units_used += units
-    row.search_calls += search_calls
-    row.video_calls += video_calls
-    row.cache_hits += cache_hits
-    row.playback_errors += playback_errors
-    row.local_search_hits += local_search_hits
-    row.validation_calls += validation_calls
-    row.import_calls += import_calls
-    row.api_errors += api_errors
-    row.updated_at = utcnow()
-    db.flush()
+    db.execute(
+        update(ApiQuotaUsage)
+        .where(ApiQuotaUsage.id == row.id)
+        .values(
+            units_used=ApiQuotaUsage.units_used + units,
+            search_calls=ApiQuotaUsage.search_calls + search_calls,
+            video_calls=ApiQuotaUsage.video_calls + video_calls,
+            cache_hits=ApiQuotaUsage.cache_hits + cache_hits,
+            playback_errors=ApiQuotaUsage.playback_errors + playback_errors,
+            local_search_hits=ApiQuotaUsage.local_search_hits + local_search_hits,
+            validation_calls=ApiQuotaUsage.validation_calls + validation_calls,
+            import_calls=ApiQuotaUsage.import_calls + import_calls,
+            api_errors=ApiQuotaUsage.api_errors + api_errors,
+            updated_at=utcnow(),
+        )
+    )
+    db.expire(row)
     return row
 
 

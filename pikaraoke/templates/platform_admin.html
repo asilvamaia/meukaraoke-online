@@ -29,6 +29,7 @@
         <h1 class="title is-3 mb-0">Painel Operacional</h1>
       </div>
       <form method="post" action="{{ url_for('platform_admin.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button type="submit" class="button is-dark is-small">Sair</button>
       </form>
     </div>
@@ -238,7 +239,7 @@
             <td>{{ r.last_activity }}</td>
             <td>{{ r.expires_at }}</td>
             <td>
-              <form method="post" action="{{ url_for('platform_admin.terminate_room', room_id=r.id) }}" onsubmit="return confirm('Encerrar esta sala?')">
+              <form method="post" action="{{ url_for('platform_admin.terminate_room', room_id=r.id) }}" class="js-confirm-form" data-confirm="Encerrar esta sala?">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button type="submit" class="button is-small is-danger is-light">Encerrar</button>
               </form>
@@ -258,4 +259,14 @@
     {% endif %}
   </div>
 </section>
+{% endblock %}
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+  document.addEventListener("submit", function (e) {
+    var form = e.target.closest(".js-confirm-form");
+    if (form && !confirm(form.getAttribute("data-confirm") || "Confirmar ação?")) {
+      e.preventDefault();
+    }
+  });
+</script>
 {% endblock %}

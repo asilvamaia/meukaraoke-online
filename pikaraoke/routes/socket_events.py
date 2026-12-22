@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import logging
+import math
 import threading
 import time
 from typing import Any
 
 from flask import current_app, request
-from flask_socketio import SocketIO, emit, join_room, leave_room
+from flask_socketio import SocketIO, disconnect, emit, join_room, leave_room
 
 from pikaraoke.db import session_scope
 from pikaraoke.models import PlaybackDevice, PlaybackState, Reaction, RoomPreference, utcnow
@@ -23,6 +24,10 @@ from pikaraoke.services.room_service import (
 from pikaraoke.services.youtube_service import mark_video_playback_failure
 
 ALLOWED_REACTIONS = frozenset({"👏", "❤️", "🔥", "⭐", "🎉", "🎤"})
+MAX_TOTAL_SOCKETS = 1000
+UNAUTH_SOCKET_TIMEOUT_S = 10.0
+TV_POSITION_MIN_INTERVAL_S = 0.5
+MAX_TRACK_SECONDS = 86400.0
 
 _state_lock = threading.Lock()
 # sid -> {"room_id": str, "room_code": str, "kind": "participant"|"tv", "actor_id": str, "nickname": str}
@@ -31,6 +36,10 @@ _connected_sockets: dict[str, dict[str, Any]] = {}
 _room_master_sid: dict[str, str] = {}
 # sid -> last reaction monotonic timestamp
 _reaction_last_sent: dict[str, float] = {}
+# sid -> last tv_playback_position monotonic timestamp
+_position_last_sent: dict[str, float] = {}
+# sid -> connected monotonic timestamp (for unauthenticated socket reaping)
+_pending_auth_sids: dict[str, float] = {}
 
 
 def socket_room_name(room_id: str) -> str:
@@ -49,8 +58,31 @@ def broadcast_to_room(socketio: SocketIO, room_id: str, event: str, payload: Any
 
 def setup_socket_events(socketio: SocketIO) -> None:
     @socketio.on("connect")
-    def handle_connect() -> None:
-        logging.debug("Socket connected: %s", request.sid)
+    def handle_connect() -> bool | None:
+        sid = request.sid
+        with _state_lock:
+            if len(_connected_sockets) + len(_pending_auth_sids) >= MAX_TOTAL_SOCKETS:
+                logging.warning("Rejecting socket %s: global connection limit reached", sid)
+                return False
+            _pending_auth_sids[sid] = time.monotonic()
+
+        if not current_app.config.get("TESTING"):
+            def _enforce_auth_timeout(target_sid: str) -> None:
+                socketio.sleep(UNAUTH_SOCKET_TIMEOUT_S)
+                with _state_lock:
+                    still_unauth = target_sid in _pending_auth_sids and target_sid not in _connected_sockets
+                    if still_unauth:
+                        _pending_auth_sids.pop(target_sid, None)
+                if still_unauth:
+                    try:
+                        socketio.server.disconnect(target_sid, namespace="/")
+                    except Exception:
+                        pass
+
+            socketio.start_background_task(_enforce_auth_timeout, sid)
+
+        logging.debug("Socket connected: %s", sid)
+        return True
 
     @socketio.on("join_party")
     def handle_join_party(data: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -78,6 +110,7 @@ def setup_socket_events(socketio: SocketIO) -> None:
                 device.socket_sid = sid
                 device.last_heartbeat_at = utcnow()
                 with _state_lock:
+                    _pending_auth_sids.pop(sid, None)
                     _connected_sockets[sid] = {
                         "room_id": room.id,
                         "room_code": room.code,
@@ -105,6 +138,7 @@ def setup_socket_events(socketio: SocketIO) -> None:
                 return {"ok": False, "error": "Sessão não autorizada para esta festa."}
 
             with _state_lock:
+                _pending_auth_sids.pop(sid, None)
                 _connected_sockets[sid] = {
                     "room_id": room.id,
                     "room_code": room.code,
@@ -127,8 +161,10 @@ def setup_socket_events(socketio: SocketIO) -> None:
     def handle_disconnect() -> None:
         sid = request.sid
         with _state_lock:
+            _pending_auth_sids.pop(sid, None)
             info = _connected_sockets.pop(sid, None)
             _reaction_last_sent.pop(sid, None)
+            _position_last_sent.pop(sid, None)
             if info:
                 room_id = info["room_id"]
                 leave_room(socket_room_name(room_id))
@@ -152,10 +188,14 @@ def setup_socket_events(socketio: SocketIO) -> None:
         if not isinstance(data, dict):
             return
         sid = request.sid
+        now_m = time.monotonic()
         with _state_lock:
             info = _connected_sockets.get(sid)
             if not info or info["kind"] != "tv":
                 return
+            if now_m - _position_last_sent.get(sid, 0.0) < TV_POSITION_MIN_INTERVAL_S:
+                return
+            _position_last_sent[sid] = now_m
             room_id = info["room_id"]
             if _room_master_sid.get(room_id) != sid:
                 # Re-elect if master seat is empty
@@ -167,11 +207,22 @@ def setup_socket_events(socketio: SocketIO) -> None:
 
         playback_id = str(data.get("playback_id") or "")
         try:
-            position = max(0.0, float(data.get("position", 0.0)))
-        except (TypeError, ValueError):
+            pos_val = float(data.get("position", 0.0))
+        except (TypeError, ValueError, OverflowError):
             return
-        duration = data.get("duration")
-        dur_int = int(duration) if isinstance(duration, (int, float)) and duration > 0 else None
+        if not math.isfinite(pos_val) or pos_val < 0.0 or pos_val > MAX_TRACK_SECONDS:
+            return
+        position = pos_val
+
+        dur_int = None
+        raw_dur = data.get("duration")
+        if raw_dur is not None:
+            try:
+                dur_f = float(raw_dur)
+                if math.isfinite(dur_f) and 1.0 <= dur_f <= MAX_TRACK_SECONDS:
+                    dur_int = int(dur_f)
+            except (TypeError, ValueError, OverflowError):
+                dur_int = None
 
         with session_scope() as db:
             state = db.get(PlaybackState, room_id)
@@ -212,8 +263,15 @@ def setup_socket_events(socketio: SocketIO) -> None:
 
         playback_id = str(data.get("playback_id") or "")
         reason = str(data.get("reason") or "complete")[:32]
+        fun_score = None
         raw_fun = data.get("fun_score")
-        fun_score = int(raw_fun) if isinstance(raw_fun, (int, float)) and 0 <= raw_fun <= 100 else None
+        if raw_fun is not None:
+            try:
+                f_val = float(raw_fun)
+                if math.isfinite(f_val) and 0.0 <= f_val <= 100.0:
+                    fun_score = int(f_val)
+            except (TypeError, ValueError, OverflowError):
+                fun_score = None
         cfg = current_app.config["APP_CONFIG"]
 
         with session_scope() as db:
@@ -243,8 +301,12 @@ def setup_socket_events(socketio: SocketIO) -> None:
                 return
 
         playback_id = str(data.get("playback_id") or "")
-        video_id = str(data.get("video_id") or "")
-        error_code = int(data.get("error_code") or 0)
+        video_id = str(data.get("video_id") or "")[:16]
+        try:
+            err_f = float(data.get("error_code", 0))
+            error_code = int(err_f) if (math.isfinite(err_f) and 0 <= err_f <= 9999) else 0
+        except (TypeError, ValueError, OverflowError):
+            error_code = 0
         cfg = current_app.config["APP_CONFIG"]
 
         failure_info: dict[str, Any] = {"alternatives": []}
