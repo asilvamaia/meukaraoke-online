@@ -121,6 +121,29 @@ def record_quota_usage(
     return row
 
 
+def try_reserve_search_quota(db: Session, cfg: Config) -> bool:
+    """Atomically reserve 1 search.list call (100 units) BEFORE hitting YouTube API.
+
+    Prevents concurrent bursts across multiple workers from overshooting the configured daily limit.
+    """
+    row = get_or_create_quota_row(db)
+    res = db.execute(
+        update(ApiQuotaUsage)
+        .where(
+            ApiQuotaUsage.id == row.id,
+            ApiQuotaUsage.search_calls < cfg.youtube_search_daily_limit,
+            ApiQuotaUsage.units_used + 100 <= cfg.youtube_general_daily_limit,
+        )
+        .values(
+            search_calls=ApiQuotaUsage.search_calls + 1,
+            units_used=ApiQuotaUsage.units_used + 100,
+            updated_at=utcnow(),
+        )
+    )
+    db.expire(row)
+    return bool(res.rowcount and res.rowcount > 0)
+
+
 def get_quota_status(db: Session, cfg: Config) -> dict[str, Any]:
     row = get_or_create_quota_row(db)
     remaining_general = max(0, cfg.youtube_general_daily_limit - row.units_used)
@@ -324,8 +347,7 @@ class YouTubeService:
                         "quota_warning": None,
                     }
 
-        q_status = get_quota_status(db, self.cfg)
-        if q_status["search_quota_exhausted"]:
+        if not try_reserve_search_quota(db, self.cfg):
             return {
                 "results": [],
                 "source": "quota_exhausted",
@@ -350,7 +372,6 @@ class YouTubeService:
                     "maxResults": min(max(max_results, 5), 20),
                 },
             )
-            record_quota_usage(db, units=100, search_calls=1)
         except Exception as exc:
             logging.error("YouTube search.list failed: %s", exc)
             record_quota_usage(db, api_errors=1)

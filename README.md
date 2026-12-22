@@ -28,8 +28,14 @@ YOUTUBE_DAILY_QUOTA=9500
 PLATFORM_ADMIN_PASSWORD=<senha-forte-admin-plataforma>
 ROOM_IDLE_TIMEOUT=21600
 MAX_ROOM_PARTICIPANTS=120
-PORT=8080
+TRUST_PROXY_HOPS=1
+COOKIE_SECURE=true
+PORT=80
 ```
+
+### Cuidados de Implantação e Proxy
+- **`TRUST_PROXY_HOPS`**: defina `0` se o app estiver exposto diretamente à internet, `1` atrás de 1 proxy reverso confiável (ex.: Shardcloud) ou `2` se houver Cloudflare + proxy reverso encadeando `X-Forwarded-For`.
+- **WAF / Cloudflare**: ao escalar para múltiplas instâncias, mantenha também regras de Rate Limiting no Cloudflare/proxy na borda e configure `REDIS_URL` para estado distribuído.
 
 ## Execução Local
 
