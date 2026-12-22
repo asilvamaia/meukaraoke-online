@@ -91,6 +91,7 @@ def create_app(
         template_folder=str(Path(__file__).parent / "templates"),
         static_folder=str(Path(__file__).parent / "static"),
     )
+    app.url_map.strict_slashes = False
     if cfg.trust_proxy_hops > 0:
         hops = cfg.trust_proxy_hops
         app.wsgi_app = ProxyFix(
