@@ -143,8 +143,13 @@ def api_search(code: str):
         except ValueError:
             page = 1
 
-        # 1. Direct YouTube URL / video ID -> never consumes search.list quota!
-        direct_vid = extract_youtube_video_id(q)
+        # 1. Direct YouTube URL -> never consumes search.list quota!
+        # Only treat as direct link when it is an actual URL (avoid hijacking 11-letter words like "Chitaozinho")
+        direct_vid = (
+            extract_youtube_video_id(q)
+            if (q.startswith(("http://", "https://")) or "youtube.com" in q.lower() or "youtu.be" in q.lower())
+            else None
+        )
         if direct_vid:
             ref = resolve_video_reference(db, direct_vid, cfg)
             item = serialize_song(ref) if ref else None
