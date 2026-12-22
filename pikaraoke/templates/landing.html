@@ -29,7 +29,12 @@
   <div class="container is-max-desktop">
     <div class="box mko-hero-box p-5 p-6-tablet">
       <div class="has-text-centered mb-6">
-        <img src="{{ url_for('public.logo_image') }}" alt="Meu Karaokê Online" style="max-width: 280px; height: auto;" class="mb-3">
+        <div class="mb-4">
+          <span class="mko-wordmark is-lg">
+            <img src="{{ url_for('static', filename='images/microphone.png') }}" alt="">
+            <span>Meu <strong>Karaokê</strong></span>
+          </span>
+        </div>
         <div class="mb-3">
           <span class="tag is-primary is-medium is-rounded has-text-weight-bold">
             <i class="ph ph-globe mr-1"></i> 100% Online &bull; Gratuito &bull; Sem Cadastro

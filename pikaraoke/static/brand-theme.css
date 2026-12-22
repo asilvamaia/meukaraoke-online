@@ -336,11 +336,33 @@ html[data-theme="light"] .mko-code-badge.has-text-success {
   color: var(--mko-violet-dark) !important;
 }
 
-/* ---- Logo Contrast in Light Mode (original logo has white "Karaokê" text) ---- */
-html[data-theme="light"] img[src*="/logo"] {
-  background: #29193f;
-  padding: 10px 20px;
-  border-radius: 18px;
-  box-shadow: 0 4px 0 rgba(41, 25, 63, 0.18);
-  display: inline-block;
+/* ---- Brand Wordmark (transparent, matches meukaraoke.app.br exactly) ---- */
+.mko-wordmark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  font-family: var(--mko-display);
+  font-weight: 800;
+  font-size: clamp(1.75rem, 4.5vw, 2.35rem);
+  letter-spacing: -0.045em;
+  line-height: 1;
+  color: var(--mko-ink);
+  text-decoration: none;
+}
+.mko-wordmark.is-lg {
+  font-size: clamp(2.1rem, 6vw, 3.1rem);
+  gap: 0.65rem;
+}
+.mko-wordmark img {
+  width: 1.25em;
+  height: 1.25em;
+  border-radius: 12px;
+  display: block;
+}
+html[data-theme="light"] .mko-wordmark strong {
+  color: var(--mko-violet-dark);
+}
+html[data-theme="dark"] .mko-wordmark strong {
+  color: var(--mko-yellow);
 }

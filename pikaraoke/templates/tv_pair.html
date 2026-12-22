@@ -4,7 +4,12 @@
 <section class="mko-main section is-flex is-align-items-center">
   <div class="container" style="max-width: 520px;">
     <div class="box p-6 has-text-centered">
-      <img src="{{ url_for('public.logo_image') }}" alt="Meu Karaokê Online" style="max-width: 210px;" class="mb-3">
+      <div class="mb-3">
+        <span class="mko-wordmark">
+          <img src="{{ url_for('static', filename='images/microphone.png') }}" alt="">
+          <span>Meu <strong>Karaokê</strong></span>
+        </span>
+      </div>
       <p class="tag is-primary is-medium mb-3">Tela da TV &bull; Sala {{ room_code }}</p>
       <h1 class="title is-3 mb-2">{{ room_name }}</h1>
       <p class="has-text-grey-light mb-5">
