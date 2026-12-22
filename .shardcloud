@@ -1,6 +1,6 @@
 DISPLAY_NAME=meukaraoke-online
 LANGUAGE=python
 VERSION=recommended
-MAIN=run.py
+MAIN=main.py
 MEMORY=512
 SUBDOMAIN=meukaraoke-online
