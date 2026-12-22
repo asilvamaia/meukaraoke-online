@@ -83,11 +83,22 @@
       justify-content: center;
     }
     .podium-chip {
-      background: rgba(9, 14, 26, 0.78);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      border-radius: 12px;
-      padding: 0.6rem 1rem;
-      min-width: 150px;
+      background: rgba(9, 14, 26, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 14px;
+      padding: 0.7rem 1.15rem;
+      min-width: 160px;
+      backdrop-filter: blur(8px);
+    }
+    .podium-chip.rank-1 { border-color: rgba(255, 209, 102, 0.75); box-shadow: 0 0 18px rgba(255, 209, 102, 0.22); }
+    .podium-chip.rank-2 { border-color: rgba(203, 213, 225, 0.65); }
+    .podium-chip.rank-3 { border-color: rgba(217, 119, 6, 0.65); }
+    @keyframes stageCallIn {
+      from { opacity: 0; transform: scale(0.92); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    #stage-call-banner.is-showing {
+      animation: stageCallIn 0.35s ease-out forwards;
     }
     #top-overlay {
       position: fixed;
@@ -257,6 +268,10 @@
     <p class="is-size-5 stroke mt-2" style="opacity: 0.9;">
       Escaneie o QR Code ou acesse <strong>{{ join_url }}</strong> para escolher músicas!
     </p>
+    <span id="tv-participants-pill" class="tag is-dark is-medium mt-3" style="background: rgba(9,14,26,0.75); border: 1px solid rgba(255,255,255,0.16);">
+      <i class="ph ph-users mr-1 has-text-success"></i>
+      <span id="tv-participants-count">{{ snapshot.room.participants_count }}</span>&nbsp;na festa
+    </span>
     <div id="tv-podium"></div>
   </div>
 
@@ -289,7 +304,7 @@
     <div id="qr-box">
       <img id="tv-qr-img" src="{{ url_for('public.room_qrcode', code=room_code) }}" alt="QR Code da festa">
       <div id="tv-url-block">
-        <div class="is-size-7 has-text-grey-light">CÓDIGO DA FESTA</div>
+        <div class="is-size-7 has-text-warning has-text-weight-bold">📱 ESCANEIE PARA CANTAR</div>
         <div class="room-code-big">{{ room_code }}</div>
         <div class="is-size-7 has-text-white" style="opacity: 0.85;">{{ join_url }}</div>
       </div>

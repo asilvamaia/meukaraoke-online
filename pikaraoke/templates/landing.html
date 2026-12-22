@@ -1,9 +1,33 @@
 {% extends 'layout.html' %}
 {% block title %}Meu Karaokê Online — Karaokê grátis na TV e celular{% endblock %}
+{% block head %}
+<style>
+  .mko-hero-box {
+    background: radial-gradient(circle at 50% 0%, rgba(56, 130, 246, 0.22) 0%, transparent 58%),
+                var(--bulma-scheme-main);
+    border: 1px solid var(--bulma-border-weak);
+  }
+  .mko-action-card {
+    border: 1px solid var(--bulma-border-weak);
+    transition: transform 0.18s ease, border-color 0.18s ease;
+    height: 100%;
+  }
+  .mko-action-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--bulma-link);
+  }
+  .mko-tv-strip {
+    background: linear-gradient(90deg, rgba(56, 189, 248, 0.12), rgba(72, 199, 142, 0.12));
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: var(--bulma-radius);
+    padding: 0.9rem 1.25rem;
+  }
+</style>
+{% endblock %}
 {% block content %}
 <section class="mko-main section">
   <div class="container is-max-desktop">
-    <div class="box p-5 p-6-tablet">
+    <div class="box mko-hero-box p-5 p-6-tablet">
       <div class="has-text-centered mb-6">
         <img src="{{ url_for('public.logo_image') }}" alt="Meu Karaokê Online" style="max-width: 280px; height: auto;" class="mb-3">
         <div class="mb-3">
@@ -17,9 +41,9 @@
         </p>
       </div>
 
-      <div class="columns is-variable is-5 mb-6">
+      <div class="columns is-variable is-5 mb-5">
         <div class="column">
-          <div class="card" style="height: 100%;">
+          <div class="card mko-action-card">
             <div class="card-content has-text-centered p-5">
               <span class="icon is-large has-text-success mb-3" style="font-size: 2.5rem;">
                 <i class="ph ph-microphone-stage"></i>
@@ -61,10 +85,14 @@
         </div>
       </div>
 
-      <div class="has-text-centered mb-5">
-        <a href="{{ url_for('rooms.tv_connect') }}" class="button is-info is-light is-small">
-          <span class="icon"><i class="ph ph-television"></i></span>
-          <span>Estou na Smart TV — Conectar Telão (/tv)</span>
+      <div class="mko-tv-strip is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap mb-5" style="gap: 0.75rem;">
+        <div>
+          <p class="has-text-weight-bold is-size-6 mb-0"><i class="ph ph-television mr-1 has-text-info"></i> Está na Smart TV ou Telão?</p>
+          <p class="is-size-7 has-text-grey-light mb-0">Crie a festa no celular e conecte sua TV com o Código + PIN.</p>
+        </div>
+        <a href="{{ url_for('rooms.tv_connect') }}" class="button is-info is-small has-text-weight-bold">
+          <span>Conectar Telão (/tv)</span>
+          <span class="icon"><i class="ph ph-arrow-right"></i></span>
         </a>
       </div>
 

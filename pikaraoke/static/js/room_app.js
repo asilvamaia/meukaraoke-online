@@ -226,8 +226,11 @@
       turnBanner.style.display = "none";
     }
 
-    // Mini player & Stage
+    // Mini player & Stage (Now Playing cover + Queue Now Playing card)
     const mini = document.getElementById("mini-player");
+    const stageCoverWrap = document.getElementById("stage-cover-wrap");
+    const stageThumb = document.getElementById("stage-thumb");
+    const queueNowEl = document.getElementById("queue-now-playing");
     if (np.is_playing && np.title) {
       mini.style.display = "block";
       const singer = np.duet_partner_name ? `${np.singer_name} & ${np.duet_partner_name}` : (np.singer_name || "");
@@ -235,12 +238,27 @@
       document.getElementById("mini-singer").textContent = singer;
       document.getElementById("stage-song-title").textContent = np.title;
       document.getElementById("stage-singer-name").textContent = "🎤 " + singer;
+      if (stageCoverWrap && stageThumb && np.video_id) {
+        stageThumb.src = `https://i.ytimg.com/vi/${encodeURIComponent(np.video_id)}/hqdefault.jpg`;
+        stageCoverWrap.style.display = "block";
+      }
+      if (queueNowEl) {
+        queueNowEl.innerHTML = `
+          <div class="queue-now-card">
+            <div class="is-size-7 has-text-success has-text-weight-bold mb-1">▶ TOCANDO AGORA NA TV</div>
+            <div class="has-text-weight-bold is-size-6">${window.mkoEscape(np.title)}</div>
+            <div class="is-size-7 has-text-grey-light">🎤 ${window.mkoEscape(singer)}</div>
+          </div>`;
+        queueNowEl.style.display = "block";
+      }
       const pauseBtn = document.getElementById("btn-stage-pause");
       if (pauseBtn) {
         pauseBtn.querySelector("span:last-child").textContent = np.is_paused ? "Retomar" : "Pausar";
       }
     } else {
       mini.style.display = "none";
+      if (stageCoverWrap) stageCoverWrap.style.display = "none";
+      if (queueNowEl) queueNowEl.style.display = "none";
       document.getElementById("stage-song-title").textContent = "Nenhuma música tocando";
       document.getElementById("stage-singer-name").textContent = "Escolha uma música na aba Buscar!";
     }
@@ -276,9 +294,12 @@
     // Progress
     const pos = np.position_seconds || 0;
     const dur = np.duration_seconds || 0;
+    const pct = dur > 0 ? Math.min(100, (pos / dur) * 100) : 0;
     document.getElementById("stage-elapsed").textContent = fmtTime(pos);
     document.getElementById("stage-duration").textContent = fmtTime(dur);
-    document.getElementById("stage-progress").value = dur > 0 ? Math.min(100, (pos / dur) * 100) : 0;
+    document.getElementById("stage-progress").value = pct;
+    const miniFill = document.getElementById("mini-progress-fill");
+    if (miniFill) miniFill.style.width = pct + "%";
 
     // Reactions & Voting visibility
     document.getElementById("reactions-card").style.display = prefs.enable_reactions === false ? "none" : "block";
@@ -304,7 +325,9 @@
       qEl.innerHTML = queue.map((item, idx) => {
         const singer = item.duet_partner_name ? `${item.singer_name} & ${item.duet_partner_name}` : item.singer_name;
         const isManager = me.role === "host" || me.role === "kj";
-        const canRemove = isManager || item.singer_participant_id === me.id;
+        const isMine = Boolean(me.id && item.singer_participant_id === me.id);
+        const canRemove = isManager || isMine;
+        const mineTag = isMine ? ' <span class="tag is-success is-light is-small ml-1">Sua música</span>' : "";
         const reorderBtns = isManager
           ? `${idx > 0 ? `<button type="button" class="button is-small is-dark js-move-queue" data-old="${idx}" data-new="${idx - 1}" title="Subir"><i class="ph ph-arrow-up"></i></button>` : ""}` +
             `${idx < queue.length - 1 ? `<button type="button" class="button is-small is-dark js-move-queue" data-old="${idx}" data-new="${idx + 1}" title="Descer"><i class="ph ph-arrow-down"></i></button>` : ""}`
@@ -312,10 +335,10 @@
         return `
           <div class="is-flex is-justify-content-space-between is-align-items-center py-3" style="border-bottom: 1px solid var(--bulma-border-weak); gap: 0.75rem;">
             <div class="is-flex is-align-items-center" style="gap: 0.75rem; min-width: 0;">
-              <span class="tag is-dark has-text-weight-bold">#${item.position}</span>
+              <span class="tag ${isMine ? "is-success" : "is-dark"} has-text-weight-bold">#${item.position}</span>
               <div style="min-width: 0;">
                 <div class="has-text-weight-bold is-size-6" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${window.mkoEscape(item.title)}</div>
-                <div class="is-size-7 has-text-grey-light">🎤 ${window.mkoEscape(singer)} &bull; ${fmtEta(item.estimated_wait_seconds)}</div>
+                <div class="is-size-7 has-text-grey-light">🎤 ${window.mkoEscape(singer)}${mineTag} &bull; ${fmtEta(item.estimated_wait_seconds)}</div>
               </div>
             </div>
             <div class="buttons are-small mb-0" style="flex-shrink:0;">
@@ -507,14 +530,24 @@
         body: { video_id: enqBtn.dataset.vid, duet_partner: duet.trim(), singer_name: kjSinger.trim() },
       });
       enqBtn.classList.remove("is-loading");
-      enqBtn.disabled = false;
       if (data.ok) {
+        const origHtml = enqBtn.innerHTML;
+        enqBtn.classList.remove("is-success");
+        enqBtn.classList.add("is-primary");
+        enqBtn.innerHTML = '<span class="icon"><i class="ph ph-check-circle"></i></span><span>Na fila!</span>';
+        setTimeout(() => {
+          enqBtn.innerHTML = origHtml;
+          enqBtn.classList.remove("is-primary");
+          enqBtn.classList.add("is-success");
+          enqBtn.disabled = false;
+        }, 2200);
         window.mkoToast(data.message || "Música adicionada à fila!", "success");
         if (data.snapshot) {
           snapshot = data.snapshot;
           renderSnapshot();
         }
       } else {
+        enqBtn.disabled = false;
         window.mkoToast(data.error || "Não foi possível adicionar.", "warning");
       }
       return;
@@ -567,6 +600,8 @@
 
     const reactBtn = e.target.closest(".js-reaction-btn");
     if (reactBtn) {
+      reactBtn.classList.add("is-pulsing");
+      setTimeout(() => reactBtn.classList.remove("is-pulsing"), 180);
       socket.emit("send_reaction", { emoji: reactBtn.dataset.emoji });
       window.mkoToast("Reação enviada: " + reactBtn.dataset.emoji, "primary", 1500);
       return;
@@ -621,8 +656,11 @@
     if (data.duration_seconds) snapshot.now_playing.duration_seconds = data.duration_seconds;
     document.getElementById("stage-elapsed").textContent = fmtTime(snapshot.now_playing.position_seconds);
     const dur = snapshot.now_playing.duration_seconds || 0;
+    const pct = dur > 0 ? Math.min(100, (snapshot.now_playing.position_seconds / dur) * 100) : 0;
     document.getElementById("stage-duration").textContent = fmtTime(dur);
-    document.getElementById("stage-progress").value = dur > 0 ? Math.min(100, (snapshot.now_playing.position_seconds / dur) * 100) : 0;
+    document.getElementById("stage-progress").value = pct;
+    const miniFill = document.getElementById("mini-progress-fill");
+    if (miniFill) miniFill.style.width = pct + "%";
   });
   socket.on("vote_updated", (data) => {
     if (!data || !snapshot.now_playing) return;

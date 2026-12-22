@@ -84,7 +84,7 @@
     const medals = ["🥇", "🥈", "🥉"];
     top.forEach((r, idx) => {
       const div = document.createElement("div");
-      div.className = "podium-chip";
+      div.className = "podium-chip rank-" + (idx + 1);
       const scoreText = r.avg_audience_score != null
         ? `Plateia ${r.avg_audience_score}/10`
         : `${r.total_points} pts`;
@@ -102,6 +102,10 @@
     const prefs = snapshot.preferences || {};
     applyPreferences(prefs);
     renderPodium(snapshot.rankings || []);
+    const pCountEl = document.getElementById("tv-participants-count");
+    if (pCountEl && snapshot.room && snapshot.room.participants_count != null) {
+      pCountEl.textContent = snapshot.room.participants_count;
+    }
 
     const playing = Boolean(np.is_playing && np.video_id);
     document.getElementById("tv-idle-center").style.display = playing ? "none" : "flex";
@@ -142,10 +146,12 @@
       const banner = document.getElementById("stage-call-banner");
       document.getElementById("stage-call-singer").textContent = duet ? `${singer} & ${duet}` : (singer || "");
       document.getElementById("stage-call-song").textContent = title || "";
+      banner.classList.add("is-showing");
       banner.style.display = "flex";
       const delayMs = Math.max(1500, ((snapshot.preferences && snapshot.preferences.splash_delay) || 3) * 1000);
       setTimeout(() => {
         banner.style.display = "none";
+        banner.classList.remove("is-showing");
         resolve();
       }, delayMs);
     });
