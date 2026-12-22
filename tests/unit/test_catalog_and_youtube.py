@@ -395,3 +395,76 @@ def test_concurrent_multi_party_search_and_admin_security(app):
             ex.submit(_do_search, c2, code2, "Queen"),
         ]
         assert all(f.result() == 200 for f in futs)
+
+
+def test_channel_popular_em_alta_import(app):
+    from pikaraoke.security import extract_youtube_channel_ref
+
+    assert extract_youtube_channel_ref(
+        "https://www.youtube.com/@AlyssonPe%C3%B1aKaraok%C3%AA/videos"
+    ) == ("handle", "AlyssonPeñaKaraokê")
+    assert extract_youtube_channel_ref("http://169.254.169.254/@evil") is None
+
+    cfg = app.config["APP_CONFIG"]
+    cfg.youtube_api_key = "MOCK_YT_KEY"
+
+    ch_resp = {
+        "items": [
+            {
+                "snippet": {"title": "Alysson Peña Karaokê"},
+                "contentDetails": {"relatedPlaylists": {"uploads": "UUtest123456"}},
+            }
+        ]
+    }
+    pl_resp = {
+        "items": [
+            {"contentDetails": {"videoId": "chVidLow001"}},
+            {"contentDetails": {"videoId": "chVidTop002"}},
+            {"contentDetails": {"videoId": "chVidMid003"}},
+        ]
+    }
+    vids_resp = {
+        "items": [
+            {
+                "id": "chVidLow001",
+                "snippet": {"title": "Low Views - Artista"},
+                "contentDetails": {"duration": "PT3M00S"},
+                "status": {"embeddable": True, "privacyStatus": "public"},
+                "statistics": {"viewCount": "500"},
+            },
+            {
+                "id": "chVidTop002",
+                "snippet": {"title": "Top Hit Em Alta - Artista"},
+                "contentDetails": {"duration": "PT3M30S"},
+                "status": {"embeddable": True, "privacyStatus": "public"},
+                "statistics": {"viewCount": "950000"},
+            },
+            {
+                "id": "chVidMid003",
+                "snippet": {"title": "Mid Hit - Artista"},
+                "contentDetails": {"duration": "PT3M15S"},
+                "status": {"embeddable": True, "privacyStatus": "public"},
+                "statistics": {"viewCount": "120000"},
+            },
+        ]
+    }
+
+    with patch("pikaraoke.services.youtube_service.requests.get") as mock_get:
+        mock_get.side_effect = [
+            _mock_response(ch_resp),
+            _mock_response(pl_resp),
+            _mock_response(vids_resp),
+        ]
+        with session_scope() as db:
+            imp = YouTubeService(cfg).import_channel_popular(
+                db,
+                "https://www.youtube.com/@AlyssonPe%C3%B1aKaraok%C3%AA/videos",
+                top_n=2,
+                scan_limit=50,
+            )
+            assert imp.status == "completed"
+            assert imp.imported_count == 2
+            # Top 2 must be chVidTop002 and chVidMid003 (NOT chVidLow001)
+            vids = {v.youtube_video_id for v in db.query(SongVersion).all()}
+            assert "chVidTop002" in vids and "chVidMid003" in vids
+            assert "chVidLow001" not in vids

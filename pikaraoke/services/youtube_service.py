@@ -26,6 +26,7 @@ from pikaraoke.models import (
     utcnow,
 )
 from pikaraoke.security import (
+    extract_youtube_channel_ref,
     extract_youtube_playlist_id,
     extract_youtube_video_id,
     sanitize_text,
@@ -605,6 +606,176 @@ class YouTubeService:
         else:
             if imp.status == "running" and imp.next_page_token:
                 imp.status = "paused"
+
+        db.flush()
+        return imp
+
+    def import_channel_popular(
+        self,
+        db: Session,
+        channel_url: str,
+        *,
+        top_n: int = 50,
+        scan_limit: int = 250,
+        genre: str | None = None,
+    ) -> CatalogImport:
+        """Import the most popular ('Em Alta' / highest viewCount) karaoke videos of a YouTube channel."""
+        imp = CatalogImport(
+            source_type="channel_popular",
+            source_ref=sanitize_text(channel_url, 500),
+            status="running",
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+        db.add(imp)
+        db.flush()
+
+        ref = extract_youtube_channel_ref(channel_url)
+        if not ref:
+            imp.status = "failed"
+            imp.error_count = 1
+            imp.notes = "URL de canal do YouTube inválida (use https://www.youtube.com/@NomeDoCanal)."
+            imp.completed_at = utcnow()
+            db.flush()
+            return imp
+
+        if not self.cfg.youtube_api_key:
+            imp.status = "failed"
+            imp.error_count = 1
+            imp.notes = "YOUTUBE_API_KEY não configurada no servidor."
+            imp.completed_at = utcnow()
+            db.flush()
+            return imp
+
+        top_n = max(1, min(200, int(top_n)))
+        scan_limit = max(top_n, min(500, int(scan_limit)))
+
+        try:
+            kind, value = ref
+            ch_params = {"part": "snippet,contentDetails"}
+            ch_params["forHandle" if kind == "handle" else "id"] = value
+            ch_data = self._request_json("channels", ch_params)
+            record_quota_usage(db, units=1, import_calls=1)
+            items = ch_data.get("items") or []
+            if not items:
+                imp.status = "failed"
+                imp.error_count = 1
+                imp.notes = f"Canal não encontrado no YouTube: {value}"
+                imp.completed_at = utcnow()
+                db.flush()
+                return imp
+
+            uploads_pl = (
+                items[0]
+                .get("contentDetails", {})
+                .get("relatedPlaylists", {})
+                .get("uploads")
+            )
+            ch_title = items[0].get("snippet", {}).get("title", value)
+            if not uploads_pl:
+                imp.status = "failed"
+                imp.error_count = 1
+                imp.notes = "Canal não possui playlist pública de vídeos."
+                imp.completed_at = utcnow()
+                db.flush()
+                return imp
+
+            # 1. Collect up to scan_limit video IDs from uploads playlist (1 unit per 50 videos)
+            collected_ids: list[str] = []
+            page_token: str | None = None
+            while len(collected_ids) < scan_limit:
+                pl_params: dict[str, Any] = {
+                    "part": "contentDetails",
+                    "playlistId": uploads_pl,
+                    "maxResults": min(50, scan_limit - len(collected_ids)),
+                }
+                if page_token:
+                    pl_params["pageToken"] = page_token
+                pl_resp = self._request_json("playlistItems", pl_params)
+                record_quota_usage(db, units=1, import_calls=1)
+                for it in pl_resp.get("items", []):
+                    vid = it.get("contentDetails", {}).get("videoId")
+                    if vid and vid not in collected_ids:
+                        collected_ids.append(vid)
+                page_token = pl_resp.get("nextPageToken")
+                if not page_token:
+                    break
+
+            imp.total_found = len(collected_ids)
+
+            # 2. Fetch metadata + viewCount statistics in batches of 50 (1 unit per 50 videos)
+            candidates: list[tuple[int, dict[str, Any]]] = []
+            for i in range(0, len(collected_ids), 50):
+                batch = collected_ids[i : i + 50]
+                v_resp = self._request_json(
+                    "videos",
+                    {"part": "snippet,contentDetails,status,statistics", "id": ",".join(batch)},
+                )
+                record_quota_usage(db, units=1, video_calls=1, import_calls=1)
+                for item in v_resp.get("items", []):
+                    status = item.get("status", {})
+                    if not status.get("embeddable", True) or status.get("privacyStatus") == "private":
+                        imp.incompatible_count += 1
+                        continue
+                    dur_s = parse_iso8601_duration(item.get("contentDetails", {}).get("duration"))
+                    if dur_s is not None and (dur_s < 45 or dur_s > 720):
+                        imp.incompatible_count += 1
+                        continue
+                    try:
+                        views = int(item.get("statistics", {}).get("viewCount", 0))
+                    except (TypeError, ValueError):
+                        views = 0
+                    candidates.append((views, item))
+
+            # 3. Sort by viewCount descending ("Em Alta" / Popular) and import top_n
+            candidates.sort(key=lambda pair: -pair[0])
+            selected = candidates[:top_n]
+            for _views, item in selected:
+                vid = item.get("id")
+                snippet = item.get("snippet", {})
+                content = item.get("contentDetails", {})
+                thumbs = snippet.get("thumbnails", {})
+                thumb_url = (
+                    thumbs.get("high", {}).get("url")
+                    or thumbs.get("medium", {}).get("url")
+                    or f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
+                )
+                dur_s = parse_iso8601_duration(content.get("duration"))
+                region_rest = content.get("regionRestriction")
+                _, _, created = upsert_catalog_entry(
+                    db,
+                    youtube_video_id=vid,
+                    youtube_title=snippet.get("title", vid),
+                    genre=genre,
+                    duration_seconds=dur_s,
+                    thumbnail_reference=thumb_url,
+                    youtube_channel_id=snippet.get("channelId"),
+                    youtube_channel_title=snippet.get("channelTitle") or ch_title,
+                    version_type=detect_version_type(snippet.get("title", "")),
+                    embeddable=True,
+                    availability_status="available",
+                    region_restrictions=json.dumps(region_rest) if region_rest else None,
+                    metadata_source="channel_popular",
+                    curation_status="approved",
+                    max_age_days=self.cfg.catalog_metadata_max_age_days,
+                    validated_now=True,
+                )
+                if created:
+                    imp.imported_count += 1
+                else:
+                    imp.duplicate_count += 1
+
+            imp.status = "completed"
+            imp.notes = f"Canal: {ch_title} (Top {len(selected)} Em Alta de {len(collected_ids)} analisados)"
+            imp.updated_at = utcnow()
+            imp.completed_at = utcnow()
+        except Exception as exc:
+            logging.warning("Channel popular import failed: %s", exc)
+            record_quota_usage(db, api_errors=1)
+            imp.status = "failed"
+            imp.error_count += 1
+            imp.notes = f"Erro ao importar canal: {exc}"
+            imp.completed_at = utcnow()
 
         db.flush()
         return imp

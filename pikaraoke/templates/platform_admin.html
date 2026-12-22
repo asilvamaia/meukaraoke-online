@@ -142,6 +142,37 @@
           </div>
         </div>
 
+        <!-- Importar "Em Alta" de um Canal do YouTube -->
+        <div class="column is-12">
+          <div class="notification is-dark p-3">
+            <h3 class="title is-6 mb-2">Importar "Em Alta" (Mais Populares) de um Canal do YouTube</h3>
+            <form method="post" action="{{ url_for('platform_admin.catalog_import_channel') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <div class="field is-grouped is-flex-wrap-wrap">
+                <p class="control is-expanded"><input class="input is-small" name="channel_url" placeholder="https://www.youtube.com/@NomeDoCanal/videos" required></p>
+                <p class="control">
+                  <span class="select is-small">
+                    <select name="top_n">
+                      <option value="50">Top 50 Em Alta</option>
+                      <option value="100" selected>Top 100 Em Alta</option>
+                      <option value="200">Top 200 Em Alta</option>
+                    </select>
+                  </span>
+                </p>
+                <p class="control">
+                  <span class="select is-small">
+                    <select name="genre">
+                      <option value="">Gênero (opcional)</option>
+                      {% for g in genres %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}
+                    </select>
+                  </span>
+                </p>
+                <p class="control"><button type="submit" class="button is-warning is-small has-text-weight-bold">Importar Em Alta</button></p>
+              </div>
+            </form>
+          </div>
+        </div>
+
         <!-- Importar CSV / JSON -->
         <div class="column is-12">
           <div class="notification is-dark p-3">

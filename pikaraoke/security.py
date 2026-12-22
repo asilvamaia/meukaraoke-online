@@ -9,7 +9,7 @@ import secrets
 import threading
 import time
 from collections import deque
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from flask import Response, current_app, g, request
 
@@ -117,6 +117,34 @@ def extract_youtube_playlist_id(raw: str | None) -> str | None:
         pid = qs["list"][0]
         if YOUTUBE_PLAYLIST_RE.match(pid):
             return pid
+    return None
+
+
+def extract_youtube_channel_ref(raw: str | None) -> tuple[str, str] | None:
+    """Safely extract ('handle', name) or ('id', UC...) from a YouTube channel URL (SSRF-safe)."""
+    if not raw:
+        return None
+    text = raw.strip()
+    if text.startswith("@") and len(text) > 1:
+        return ("handle", sanitize_text(unquote(text[1:]), 100))
+    if re.match(r"^UC[A-Za-z0-9_-]{20,30}$", text):
+        return ("id", text)
+    try:
+        parsed = urlparse(text)
+    except ValueError:
+        return None
+    if parsed.scheme not in ("http", "https"):
+        return None
+    host = (parsed.hostname or "").lower()
+    if host not in ALLOWED_YOUTUBE_HOSTS:
+        return None
+    parts = [unquote(p) for p in parsed.path.split("/") if p]
+    if not parts:
+        return None
+    if parts[0].startswith("@") and len(parts[0]) > 1:
+        return ("handle", sanitize_text(parts[0][1:], 100))
+    if parts[0] == "channel" and len(parts) >= 2 and re.match(r"^UC[A-Za-z0-9_-]{20,30}$", parts[1]):
+        return ("id", parts[1])
     return None
 
 

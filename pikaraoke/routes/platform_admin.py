@@ -472,6 +472,43 @@ def catalog_import_playlist():
     return redirect(url_for("platform_admin.dashboard") + "#catalogo")
 
 
+@bp.route("/catalogo/importar-canal", methods=["POST"])
+def catalog_import_channel():
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    cfg = current_app.config["APP_CONFIG"]
+    data = request.get_json(silent=True) if request.is_json else request.form
+    url = str((data or {}).get("channel_url", "")).strip()
+    genre = sanitize_text((data or {}).get("genre"), 60) or None
+    try:
+        top_n = max(1, min(200, int((data or {}).get("top_n", 50))))
+    except (TypeError, ValueError):
+        top_n = 50
+    try:
+        scan_limit = max(top_n, min(500, int((data or {}).get("scan_limit", 250))))
+    except (TypeError, ValueError):
+        scan_limit = 250
+    with session_scope() as db:
+        imp = YouTubeService(cfg).import_channel_popular(
+            db, url, top_n=top_n, scan_limit=scan_limit, genre=genre
+        )
+        res = {
+            "ok": imp.status == "completed",
+            "import_id": imp.id,
+            "status": imp.status,
+            "total_found": imp.total_found,
+            "imported_count": imp.imported_count,
+            "duplicate_count": imp.duplicate_count,
+            "incompatible_count": imp.incompatible_count,
+            "error_count": imp.error_count,
+            "notes": imp.notes,
+        }
+    if request.is_json:
+        return jsonify(res)
+    return redirect(url_for("platform_admin.dashboard") + "#catalogo")
+
+
 @bp.route("/catalogo/importar-arquivo", methods=["POST"])
 def catalog_import_file():
     err = _check_admin_and_csrf()
