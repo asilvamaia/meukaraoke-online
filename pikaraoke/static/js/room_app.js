@@ -44,6 +44,10 @@
     document.querySelectorAll(".mko-nav-btn").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.tab === tabName);
     });
+    // Always reset scroll to the top when switching tabs on mobile
+    try { window.scrollTo({ top: 0, left: 0, behavior: "instant" }); } catch (_e) { window.scrollTo(0, 0); }
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
     if (tabName === "ranking") loadHistory();
     if (tabName === "favorites") loadFavorites();
   }
