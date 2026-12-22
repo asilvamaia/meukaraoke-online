@@ -189,6 +189,34 @@ def api_search(code: str):
             per_page=12,
         )
         q_status = get_quota_status(db, cfg)
+
+        # 4. In "auto" mode (explicit Buscar/Enter submit), if local catalog has < 5 hits,
+        # automatically search YouTube using "<query> karaoke" (matching Meu Karaoke Desktop)
+        if source_mode == "auto" and q and len(cat_res["results"]) < 5:
+            yt_res = YouTubeService(cfg).search_external(
+                db, q, include_non_karaoke=include_non_karaoke, genre=genre, max_results=12
+            )
+            seen_vids = {r["video_id"] for r in cat_res["results"] if r.get("video_id")}
+            merged = list(cat_res["results"])
+            for item in yt_res.get("results", []):
+                if item.get("video_id") and item["video_id"] not in seen_vids:
+                    merged.append(item)
+                    seen_vids.add(item["video_id"])
+            return jsonify(
+                {
+                    "ok": True,
+                    "results": merged,
+                    "total": len(merged),
+                    "page": page,
+                    "per_page": 12,
+                    "elapsed_ms": cat_res["elapsed_ms"],
+                    "source": yt_res["source"] if yt_res.get("results") else cat_res["source"],
+                    "can_search_youtube": False,
+                    "api_configured": bool(cfg.youtube_api_key),
+                    "quota_warning": yt_res.get("quota_warning"),
+                }
+            )
+
         return jsonify(
             {
                 "ok": True,

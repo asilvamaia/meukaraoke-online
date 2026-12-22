@@ -208,29 +208,9 @@
           </div>
         </div>
         <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap mt-2" style="gap: 0.5rem;">
-          <div class="is-flex is-align-items-center is-flex-wrap-wrap" style="gap: 0.45rem;">
-            <div class="select is-small">
-              <select id="filter-language" title="Idioma">
-                <option value="">Todos idiomas</option>
-                <option value="pt-BR">Português</option>
-                <option value="en">Inglês</option>
-                <option value="es">Espanhol</option>
-              </select>
-            </div>
-            <div class="select is-small">
-              <select id="filter-version" title="Tipo de versão">
-                <option value="">Todas versões</option>
-                <option value="karaoke_instrumental">Karaokê Instrumental</option>
-                <option value="playback_lyrics">Playback com Letra</option>
-                <option value="acoustic">Acústico</option>
-                <option value="alt_key">Tom Alternativo</option>
-                <option value="duet">Dueto</option>
-              </select>
-            </div>
-            <label class="checkbox is-size-7 ml-1">
-              <input id="chk-non-karaoke" type="checkbox"> Incluir sem "karaokê"
-            </label>
-          </div>
+          <label class="checkbox is-size-7">
+            <input id="chk-non-karaoke" type="checkbox"> Incluir vídeos sem "karaokê"
+          </label>
           <div class="is-flex is-align-items-center" style="gap: 0.5rem;">
             <input id="input-duet" class="input is-small" type="text" maxlength="40" placeholder="Dueto com (opcional)" style="max-width: 170px;">
             {% if snapshot.me.role in ('host', 'kj') %}

@@ -106,17 +106,13 @@
     lastQuery = query || "";
     loader.style.display = "inline-flex";
     const nonKaraoke = document.getElementById("chk-non-karaoke").checked;
-    const lang = (document.getElementById("filter-language") || {}).value || "";
-    const vtype = (document.getElementById("filter-version") || {}).value || "";
     const params = new URLSearchParams({
       q: lastQuery,
       non_karaoke: String(nonKaraoke),
-      source: sourceMode || "catalog",
+      source: sourceMode || "auto",
     });
     if (genre !== undefined) activeGenre = genre;
     if (activeGenre) params.set("genre", activeGenre);
-    if (lang) params.set("language", lang);
-    if (vtype) params.set("version_type", vtype);
 
     let data;
     try {
@@ -323,21 +319,16 @@
 
   document.getElementById("search-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    runSearch(document.getElementById("search-input").value.trim(), activeGenre, "catalog");
+    runSearch(document.getElementById("search-input").value.trim(), activeGenre, "auto");
   });
 
-  // Debounced local-first search (never fires YouTube API per keystroke!)
+  // Debounced local-first search while typing (never fires YouTube API per keystroke)
   document.getElementById("search-input").addEventListener("input", (e) => {
     clearTimeout(searchDebounceTimer);
     const val = e.target.value.trim();
     searchDebounceTimer = setTimeout(() => {
       runSearch(val, activeGenre, "catalog");
     }, 280);
-  });
-
-  ["filter-language", "filter-version"].forEach((id) => {
-    const el = document.getElementById(id);
-    if (el) el.addEventListener("change", () => runSearch(document.getElementById("search-input").value.trim(), activeGenre, "catalog"));
   });
 
   const btnSearchYt = document.getElementById("btn-search-youtube");
