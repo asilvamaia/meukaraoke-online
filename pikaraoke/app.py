@@ -19,39 +19,45 @@ from pikaraoke.routes import ALL_BLUEPRINTS
 from pikaraoke.routes.platform_admin import RingBufferHandler
 from pikaraoke.routes.socket_events import setup_socket_events
 from pikaraoke.security import RateLimiter, apply_security_headers
+from pikaraoke.services.catalog_service import seed_initial_catalog
 from pikaraoke.services.room_service import cleanup_expired_rooms
-from pikaraoke.services.youtube_service import SEED_REFERENCES, upsert_song_reference
+from pikaraoke.services.youtube_service import YouTubeService
 
 
 def _seed_initial_catalog() -> None:
     try:
         with session_scope() as db:
-            for item in SEED_REFERENCES:
-                upsert_song_reference(
-                    db,
-                    video_id=item["video_id"],
-                    title=item["title"],
-                    artist=item.get("artist"),
-                    duration_seconds=item.get("duration_seconds"),
-                    genre=item.get("genre"),
-                    is_embeddable=True,
-                )
+            seed_initial_catalog(db)
     except Exception as exc:
         logging.warning("Catalog seed skipped: %s", exc)
 
 
 def _start_cleanup_worker(app: Flask, cfg: Config) -> None:
     def _worker() -> None:
+        last_validation = 0.0
+        val_interval_s = max(1800, cfg.catalog_validation_interval_hours * 3600 // 4)
         while True:
             time.sleep(300)
             try:
                 with app.app_context():
                     with session_scope() as db:
                         cleanup_expired_rooms(db, cfg)
+                        now_m = time.monotonic()
+                        if (
+                            cfg.catalog_enabled
+                            and cfg.youtube_api_key
+                            and (now_m - last_validation) >= val_interval_s
+                        ):
+                            YouTubeService(cfg).run_validation_batch(
+                                db,
+                                trigger="scheduled",
+                                max_videos=cfg.catalog_validation_batch_size,
+                            )
+                            last_validation = now_m
             except Exception as exc:
-                logging.debug("Room cleanup iteration error: %s", exc)
+                logging.debug("Background maintenance iteration error: %s", exc)
 
-    t = threading.Thread(target=_worker, daemon=True, name="mko-room-cleanup")
+    t = threading.Thread(target=_worker, daemon=True, name="mko-maintenance")
     t.start()
 
 

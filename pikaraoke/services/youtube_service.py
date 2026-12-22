@@ -1,8 +1,9 @@
-"""Official YouTube Data API v3 search, reference catalog, and quota management."""
+"""Centralized official YouTube Data API v3 service: discovery, batch validation, quotas, and playlist import."""
 
 from __future__ import annotations
 
 import datetime
+import json
 import logging
 import re
 import threading
@@ -11,54 +12,51 @@ from typing import Any
 
 import requests
 from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from pikaraoke.config import Config
-from pikaraoke.models import ApiQuotaUsage, SongReference, utcnow
+from pikaraoke.models import (
+    ApiQuotaUsage,
+    CatalogImport,
+    QueueItem,
+    SongReference,
+    SongVersion,
+    ValidationJob,
+    utcnow,
+)
 from pikaraoke.security import (
     extract_youtube_playlist_id,
     extract_youtube_video_id,
     sanitize_text,
 )
+from pikaraoke.services.catalog_service import (
+    GENRE_DEFINITIONS,
+    detect_version_type,
+    format_duration,
+    get_alternative_versions,
+    serialize_version,
+    upsert_catalog_entry,
+)
 
 YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
 ISO_DURATION_RE = re.compile(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
 
-# Query deduplication cache: {(normalized_query, include_non_karaoke): (expires_at, [video_ids])}
+# Query deduplication cache for external search: {(q_lower, non_karaoke): (expires_at, [video_ids])}
 _query_cache_lock = threading.Lock()
 _query_cache: dict[tuple[str, bool], tuple[float, list[str]]] = {}
 QUERY_CACHE_TTL_S = 300
-REFERENCE_FRESHNESS_DAYS = 7
+
+# Single-flight lock per video_id so concurrent users do not duplicate videos.list validations
+_inflight_lock = threading.Lock()
+_inflight_videos: dict[str, threading.Event] = {}
+
+# Process lock for scheduled background validation
+_validation_job_lock = threading.Lock()
 
 GENRE_SUGGESTIONS: list[dict[str, str]] = [
-    {"id": "sertanejo", "label": "Sertanejo", "query": "sertanejo karaoke"},
-    {"id": "pagode", "label": "Pagode & Samba", "query": "pagode samba karaoke"},
-    {"id": "mpb", "label": "MPB", "query": "mpb karaoke"},
-    {"id": "pop-br", "label": "Pop Brasil", "query": "pop brasileiro karaoke"},
-    {"id": "rock-br", "label": "Rock Nacional", "query": "rock nacional karaoke"},
-    {"id": "pop-intl", "label": "Pop Internacional", "query": "pop hits karaoke"},
-    {"id": "romanticas", "label": "Românticas", "query": "musicas romanticas karaoke"},
-    {"id": "anos-80-90", "label": "Anos 80 & 90", "query": "flashback anos 80 90 karaoke"},
-    {"id": "gospel", "label": "Gospel", "query": "gospel louvor karaoke"},
-    {"id": "infantil", "label": "Infantil", "query": "infantil disney karaoke"},
-]
-
-# Initial reference catalog (metadata only — playback always streams directly from YouTube IFrame)
-SEED_REFERENCES: list[dict[str, Any]] = [
-    {
-        "video_id": "2c8d3v4p5qE",
-        "title": "Evidências - Chitãozinho & Xororó (Karaokê)",
-        "artist": "Chitãozinho & Xororó",
-        "genre": "sertanejo",
-        "duration_seconds": 285,
-    },
-    {
-        "video_id": "dQw4w9WgXcQ",
-        "title": "Never Gonna Give You Up - Rick Astley",
-        "artist": "Rick Astley",
-        "genre": "anos-80-90",
-        "duration_seconds": 213,
-    },
+    {"id": g["id"], "label": g["name"], "query": f"{g['name'].lower()} karaoke"}
+    for g in GENRE_DEFINITIONS
 ]
 
 
@@ -68,35 +66,621 @@ def parse_iso8601_duration(raw: str | None) -> int | None:
     m = ISO_DURATION_RE.match(raw)
     if not m:
         return None
-    hours = int(m.group(1) or 0)
-    minutes = int(m.group(2) or 0)
-    seconds = int(m.group(3) or 0)
-    return hours * 3600 + minutes * 60 + seconds
+    return int(m.group(1) or 0) * 3600 + int(m.group(2) or 0) * 60 + int(m.group(3) or 0)
 
 
-def normalize_song_title(raw_title: str) -> tuple[str, str | None]:
-    """Normalize YouTube titles into a clean display title and optional artist."""
-    title = sanitize_text(raw_title, 200)
-    title = re.sub(r"\s*[\[(]?\s*(official\s+video|hd|4k|lyrics?)\s*[\])]?", "", title, flags=re.I)
-    title = " ".join(title.split()).strip()
-    artist = None
-    if " - " in title:
-        parts = title.split(" - ", 1)
-        if len(parts[0]) <= 80:
-            artist = parts[0].strip()
-    return title or "Música sem título", artist
+def _today_key() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
 
 
-def format_duration(seconds: int | None) -> str:
-    if not seconds or seconds <= 0:
-        return ""
-    mins, secs = divmod(int(seconds), 60)
-    hours, mins = divmod(mins, 60)
-    if hours:
-        return f"{hours}:{mins:02d}:{secs:02d}"
-    return f"{mins}:{secs:02d}"
+def get_or_create_quota_row(db: Session) -> ApiQuotaUsage:
+    key = _today_key()
+    row = db.execute(select(ApiQuotaUsage).where(ApiQuotaUsage.day_key == key)).scalar_one_or_none()
+    if row is None:
+        try:
+            with db.begin_nested():
+                row = ApiQuotaUsage(day_key=key, updated_at=utcnow())
+                db.add(row)
+                db.flush()
+        except IntegrityError:
+            row = db.execute(select(ApiQuotaUsage).where(ApiQuotaUsage.day_key == key)).scalar_one()
+    return row
 
 
+def record_quota_usage(
+    db: Session,
+    units: int = 0,
+    search_calls: int = 0,
+    video_calls: int = 0,
+    cache_hits: int = 0,
+    playback_errors: int = 0,
+    local_search_hits: int = 0,
+    validation_calls: int = 0,
+    import_calls: int = 0,
+    api_errors: int = 0,
+) -> ApiQuotaUsage:
+    row = get_or_create_quota_row(db)
+    row.units_used += units
+    row.search_calls += search_calls
+    row.video_calls += video_calls
+    row.cache_hits += cache_hits
+    row.playback_errors += playback_errors
+    row.local_search_hits += local_search_hits
+    row.validation_calls += validation_calls
+    row.import_calls += import_calls
+    row.api_errors += api_errors
+    row.updated_at = utcnow()
+    db.flush()
+    return row
+
+
+def get_quota_status(db: Session, cfg: Config) -> dict[str, Any]:
+    row = get_or_create_quota_row(db)
+    remaining_general = max(0, cfg.youtube_general_daily_limit - row.units_used)
+    remaining_search = max(0, cfg.youtube_search_daily_limit - row.search_calls)
+    return {
+        "day_key": row.day_key,
+        "api_configured": bool(cfg.youtube_api_key),
+        "units_used": row.units_used,
+        "general_daily_limit": cfg.youtube_general_daily_limit,
+        "remaining_general_units": remaining_general,
+        "search_calls": row.search_calls,
+        "search_daily_limit": cfg.youtube_search_daily_limit,
+        "remaining_search_calls": remaining_search,
+        "video_calls": row.video_calls,
+        "validation_calls": row.validation_calls,
+        "import_calls": row.import_calls,
+        "cache_hits": row.cache_hits,
+        "local_search_hits": row.local_search_hits,
+        "playback_errors": row.playback_errors,
+        "api_errors": row.api_errors,
+        "search_quota_exhausted": remaining_search <= 0 or remaining_general < 101,
+        "general_quota_exhausted": remaining_general < 1,
+    }
+
+
+class YouTubeService:
+    """Centralized, quota-aware YouTube Data API v3 client."""
+
+    def __init__(self, cfg: Config) -> None:
+        self.cfg = cfg
+
+    def _request_json(self, endpoint: str, params: dict[str, Any], retries: int = 2) -> dict[str, Any]:
+        if not self.cfg.youtube_api_key:
+            raise RuntimeError("YOUTUBE_API_KEY não configurada.")
+        req_params = dict(params)
+        req_params["key"] = self.cfg.youtube_api_key
+        last_exc: Exception | None = None
+        for attempt in range(retries + 1):
+            try:
+                resp = requests.get(f"{YOUTUBE_API_BASE}/{endpoint}", params=req_params, timeout=8)
+                if resp.status_code in (429, 500, 502, 503, 504) and attempt < retries:
+                    time.sleep(0.5 * (attempt + 1))
+                    continue
+                resp.raise_for_status()
+                return resp.json()
+            except Exception as exc:
+                last_exc = exc
+                if attempt < retries:
+                    time.sleep(0.4 * (attempt + 1))
+        raise last_exc or RuntimeError("Falha na consulta à API do YouTube.")
+
+    def fetch_videos_batch(
+        self,
+        db: Session,
+        video_ids: list[str],
+        *,
+        source: str = "youtube_api",
+        genre: str | None = None,
+        curation_status: str = "approved",
+        is_validation: bool = False,
+        is_import: bool = False,
+    ) -> dict[str, Any]:
+        """Query videos.list in batches of up to 50 IDs and update catalog versions."""
+        unique_ids = list(dict.fromkeys([vid for vid in video_ids if extract_youtube_video_id(vid)]))
+        if not unique_ids:
+            return {"found": {}, "missing": [], "errors": 0}
+
+        found_versions: dict[str, SongVersion] = {}
+        missing_ids: list[str] = []
+        error_count = 0
+        batch_size = min(50, max(1, self.cfg.catalog_validation_batch_size))
+
+        for i in range(0, len(unique_ids), batch_size):
+            batch = unique_ids[i : i + batch_size]
+            q_status = get_quota_status(db, self.cfg)
+            if q_status["general_quota_exhausted"]:
+                break
+            try:
+                data = self._request_json(
+                    "videos",
+                    {"part": "snippet,contentDetails,status", "id": ",".join(batch)},
+                )
+                record_quota_usage(
+                    db,
+                    units=1,
+                    video_calls=1,
+                    validation_calls=1 if is_validation else 0,
+                    import_calls=1 if is_import else 0,
+                )
+            except Exception as exc:
+                logging.warning("YouTube videos.list batch failed: %s", exc)
+                record_quota_usage(db, api_errors=1)
+                error_count += 1
+                # Do NOT mark videos as removed on temporary network/API error
+                continue
+
+            returned_ids: set[str] = set()
+            for item in data.get("items", []):
+                vid = item.get("id")
+                if not vid:
+                    continue
+                returned_ids.add(vid)
+                status = item.get("status", {})
+                snippet = item.get("snippet", {})
+                content = item.get("contentDetails", {})
+                privacy = status.get("privacyStatus", "public")
+                embeddable = bool(status.get("embeddable", True)) and privacy != "private"
+                avail = "available" if embeddable else "unavailable"
+                region_rest = content.get("regionRestriction")
+                region_json = json.dumps(region_rest) if region_rest else None
+                thumbs = snippet.get("thumbnails", {})
+                thumb_url = (
+                    thumbs.get("high", {}).get("url")
+                    or thumbs.get("medium", {}).get("url")
+                    or f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
+                )
+                dur_s = parse_iso8601_duration(content.get("duration"))
+                _, version, _ = upsert_catalog_entry(
+                    db,
+                    youtube_video_id=vid,
+                    youtube_title=snippet.get("title", vid),
+                    genre=genre,
+                    duration_seconds=dur_s,
+                    thumbnail_reference=thumb_url,
+                    youtube_channel_id=snippet.get("channelId"),
+                    youtube_channel_title=snippet.get("channelTitle"),
+                    version_type=detect_version_type(snippet.get("title", "")),
+                    embeddable=embeddable,
+                    availability_status=avail,
+                    region_restrictions=region_json,
+                    metadata_source=source,
+                    curation_status=curation_status,
+                    max_age_days=self.cfg.catalog_metadata_max_age_days,
+                    validated_now=True,
+                )
+                found_versions[vid] = version
+
+            # Any ID absent from a successful videos.list response was removed or set private
+            for vid in batch:
+                if vid not in returned_ids:
+                    missing_ids.append(vid)
+                    ver = db.execute(
+                        select(SongVersion).where(SongVersion.youtube_video_id == vid)
+                    ).scalar_one_or_none()
+                    if ver is not None:
+                        ver.embeddable = False
+                        ver.availability_status = "unavailable"
+                        ver.last_validated_at = utcnow()
+                        ver.updated_at = utcnow()
+                        ref = db.get(SongReference, vid)
+                        if ref:
+                            ref.is_embeddable = False
+
+        db.flush()
+        return {"found": found_versions, "missing": missing_ids, "errors": error_count}
+
+    def search_external(
+        self,
+        db: Session,
+        query: str,
+        *,
+        include_non_karaoke: bool = False,
+        genre: str | None = None,
+        max_results: int = 10,
+    ) -> dict[str, Any]:
+        """Explicit external YouTube Data API search.list discovery with quota & dedup."""
+        clean_q = sanitize_text(query, 120)
+        if not clean_q:
+            return {"results": [], "source": "youtube_api", "quota_warning": None}
+
+        if not self.cfg.youtube_api_key:
+            return {
+                "results": [],
+                "source": "youtube_unconfigured",
+                "quota_warning": "A chave YOUTUBE_API_KEY não está configurada no servidor. Você pode usar o catálogo local ou colar um link direto do YouTube.",
+            }
+
+        # Deduplicate repeated identical external queries for 5 min
+        cache_key = (clean_q.lower(), include_non_karaoke)
+        now_ts = time.time()
+        with _query_cache_lock:
+            cached = _query_cache.get(cache_key)
+            if cached and cached[0] > now_ts:
+                vids = cached[1]
+                versions = (
+                    db.execute(
+                        select(SongVersion).where(
+                            SongVersion.youtube_video_id.in_(vids),
+                            SongVersion.embeddable.is_(True),
+                            SongVersion.availability_status == "available",
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                if versions:
+                    record_quota_usage(db, cache_hits=1)
+                    return {
+                        "results": [self._version_to_search_item(v) for v in versions],
+                        "source": "youtube_cache",
+                        "quota_warning": None,
+                    }
+
+        q_status = get_quota_status(db, self.cfg)
+        if q_status["search_quota_exhausted"]:
+            return {
+                "results": [],
+                "source": "quota_exhausted",
+                "quota_warning": (
+                    "Cota diária de pesquisas externas no YouTube atingida. "
+                    "Continue usando o catálogo local ou cole diretamente o link do vídeo do YouTube."
+                ),
+            }
+
+        search_term = clean_q
+        if not include_non_karaoke and "karaoke" not in search_term.lower() and "karaokê" not in search_term.lower():
+            search_term = f"{search_term} karaoke"
+
+        try:
+            data = self._request_json(
+                "search",
+                {
+                    "part": "snippet",
+                    "type": "video",
+                    "videoEmbeddable": "true",
+                    "q": search_term,
+                    "maxResults": min(max(max_results, 5), 20),
+                },
+            )
+            record_quota_usage(db, units=100, search_calls=1)
+        except Exception as exc:
+            logging.error("YouTube search.list failed: %s", exc)
+            record_quota_usage(db, api_errors=1)
+            return {
+                "results": [],
+                "source": "youtube_error",
+                "quota_warning": "API do YouTube temporariamente indisponível. Tente novamente ou use o catálogo local.",
+            }
+
+        video_ids = [
+            it["id"]["videoId"]
+            for it in data.get("items", [])
+            if isinstance(it.get("id"), dict) and it["id"].get("videoId")
+        ]
+        # Organic growth: mark non-karaoke searches as pending_review unless auto-approved karaoke
+        curation = "approved" if (self.cfg.catalog_auto_import_enabled and not include_non_karaoke) else "pending"
+        batch_res = self.fetch_videos_batch(
+            db,
+            video_ids,
+            source="youtube_api",
+            genre=genre,
+            curation_status=curation,
+        )
+        valid_versions = [
+            v
+            for vid in video_ids
+            if (v := batch_res["found"].get(vid)) is not None
+            and v.embeddable
+            and v.availability_status == "available"
+        ]
+        with _query_cache_lock:
+            _query_cache[cache_key] = (now_ts + QUERY_CACHE_TTL_S, [v.youtube_video_id for v in valid_versions])
+            if len(_query_cache) > 500:
+                _query_cache.clear()
+
+        return {
+            "results": [self._version_to_search_item(v) for v in valid_versions],
+            "source": "youtube_api",
+            "quota_warning": None,
+        }
+
+    def validate_for_enqueue(self, db: Session, video_id: str) -> dict[str, Any]:
+        """Validate a reference before enqueueing (respects 24h freshness window + single-flight)."""
+        now = utcnow()
+        ver = db.execute(
+            select(SongVersion).where(SongVersion.youtube_video_id == video_id)
+        ).scalar_one_or_none()
+
+        fresh_cutoff = now - datetime.timedelta(hours=self.cfg.catalog_validation_interval_hours)
+        if (
+            ver is not None
+            and ver.embeddable
+            and ver.availability_status == "available"
+            and ver.last_validated_at is not None
+            and ver.last_validated_at >= fresh_cutoff
+            and (ver.metadata_expires_at is None or ver.metadata_expires_at > now)
+        ):
+            return {"ok": True, "version": ver, "validated_externally": False, "alternatives": []}
+
+        # Need external validation (if API key configured and general quota available)
+        if not self.cfg.youtube_api_key:
+            if ver is not None and ver.embeddable and ver.availability_status == "available":
+                return {"ok": True, "version": ver, "validated_externally": False, "alternatives": []}
+            return {"ok": False, "version": ver, "validated_externally": False, "alternatives": []}
+
+        # Single-flight deduplication across concurrent users
+        wait_event = None
+        with _inflight_lock:
+            if video_id in _inflight_videos:
+                wait_event = _inflight_videos[video_id]
+            else:
+                _inflight_videos[video_id] = threading.Event()
+
+        if wait_event is not None:
+            wait_event.wait(timeout=8.0)
+            ver = db.execute(
+                select(SongVersion).where(SongVersion.youtube_video_id == video_id)
+            ).scalar_one_or_none()
+            ok = bool(ver and ver.embeddable and ver.availability_status == "available")
+            alts = get_alternative_versions(db, ver.song_id, video_id) if (ver and not ok) else []
+            return {"ok": ok, "version": ver, "validated_externally": False, "alternatives": alts}
+
+        try:
+            res = self.fetch_videos_batch(db, [video_id], is_validation=True)
+            ver = res["found"].get(video_id) or db.execute(
+                select(SongVersion).where(SongVersion.youtube_video_id == video_id)
+            ).scalar_one_or_none()
+            # If temporary API error occurred and we had a previously available version, allow playback
+            if res["errors"] > 0 and ver is not None and ver.availability_status == "available":
+                return {"ok": True, "version": ver, "validated_externally": False, "alternatives": []}
+            ok = bool(ver and ver.embeddable and ver.availability_status == "available")
+            alts = get_alternative_versions(db, ver.song_id, video_id) if (ver and not ok) else []
+            return {"ok": ok, "version": ver, "validated_externally": True, "alternatives": alts}
+        finally:
+            with _inflight_lock:
+                ev = _inflight_videos.pop(video_id, None)
+                if ev:
+                    ev.set()
+
+    def inspect_playlist(
+        self, db: Session, playlist_url: str, max_items: int = 50, page_token: str | None = None
+    ) -> dict[str, Any]:
+        """Fetch playlist metadata and item IDs via official playlists.list + playlistItems.list."""
+        playlist_id = extract_youtube_playlist_id(playlist_url)
+        if not playlist_id:
+            return {"ok": False, "error": "URL de playlist do YouTube inválida."}
+        if not self.cfg.youtube_api_key:
+            return {"ok": False, "error": "YOUTUBE_API_KEY não configurada no servidor."}
+        q_status = get_quota_status(db, self.cfg)
+        if q_status["remaining_general_units"] < 3:
+            return {"ok": False, "error": "Cota geral da YouTube API insuficiente para importar playlist."}
+
+        try:
+            pl_info = self._request_json("playlists", {"part": "snippet", "id": playlist_id})
+            record_quota_usage(db, units=1, import_calls=1)
+            pl_title = (
+                pl_info["items"][0]["snippet"]["title"]
+                if pl_info.get("items")
+                else f"Playlist {playlist_id}"
+            )
+            params: dict[str, Any] = {
+                "part": "contentDetails,snippet",
+                "playlistId": playlist_id,
+                "maxResults": min(max_items, 50),
+            }
+            if page_token:
+                params["pageToken"] = page_token
+            items_resp = self._request_json("playlistItems", params)
+            record_quota_usage(db, units=1, import_calls=1)
+        except Exception as exc:
+            record_quota_usage(db, api_errors=1)
+            return {"ok": False, "error": f"Falha ao consultar playlist: {exc}"}
+
+        vids = [
+            it["contentDetails"]["videoId"]
+            for it in items_resp.get("items", [])
+            if it.get("contentDetails", {}).get("videoId")
+        ]
+        return {
+            "ok": True,
+            "playlist_id": playlist_id,
+            "playlist_title": pl_title,
+            "video_ids": vids,
+            "next_page_token": items_resp.get("nextPageToken"),
+        }
+
+    def import_playlist(
+        self,
+        db: Session,
+        playlist_url: str,
+        *,
+        genre: str | None = None,
+        max_pages: int = 3,
+        existing_import_id: str | None = None,
+    ) -> CatalogImport:
+        """Import and batch-validate a YouTube playlist into the catalog with pause/resume."""
+        imp = db.get(CatalogImport, existing_import_id) if existing_import_id else None
+        if imp is None:
+            imp = CatalogImport(
+                source_type="playlist",
+                source_ref=sanitize_text(playlist_url, 500),
+                status="running",
+                created_at=utcnow(),
+                updated_at=utcnow(),
+            )
+            db.add(imp)
+            db.flush()
+        else:
+            imp.status = "running"
+            imp.updated_at = utcnow()
+
+        page_token = imp.next_page_token
+        for _ in range(max_pages):
+            insp = self.inspect_playlist(db, imp.source_ref, max_items=50, page_token=page_token)
+            if not insp.get("ok"):
+                imp.status = "failed"
+                imp.error_count += 1
+                imp.notes = insp.get("error")
+                break
+
+            vids = insp["video_ids"]
+            imp.total_found += len(vids)
+            existing_vids = set(
+                db.execute(
+                    select(SongVersion.youtube_video_id).where(
+                        SongVersion.youtube_video_id.in_(vids)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            new_vids = [v for v in vids if v not in existing_vids]
+            imp.duplicate_count += len(vids) - len(new_vids)
+
+            if new_vids:
+                batch = self.fetch_videos_batch(
+                    db,
+                    new_vids,
+                    source="playlist_import",
+                    genre=genre,
+                    curation_status="approved",
+                    is_import=True,
+                )
+                for vid in new_vids:
+                    ver = batch["found"].get(vid)
+                    if ver is None:
+                        imp.unavailable_count += 1
+                    elif not ver.embeddable or ver.availability_status != "available":
+                        imp.incompatible_count += 1
+                    else:
+                        imp.imported_count += 1
+                imp.error_count += batch["errors"]
+
+            page_token = insp.get("next_page_token")
+            imp.next_page_token = page_token
+            imp.updated_at = utcnow()
+            if not page_token:
+                imp.status = "completed"
+                imp.completed_at = utcnow()
+                break
+        else:
+            if imp.status == "running" and imp.next_page_token:
+                imp.status = "paused"
+
+        db.flush()
+        return imp
+
+    def run_validation_batch(
+        self, db: Session, trigger: str = "scheduled", max_videos: int = 50
+    ) -> ValidationJob | None:
+        """Validate expiring/stale references in batches of 50, prioritizing active queues."""
+        if not _validation_job_lock.acquire(blocking=False):
+            return None
+        try:
+            job = ValidationJob(trigger=trigger, status="running", started_at=utcnow())
+            db.add(job)
+            db.flush()
+
+            if not self.cfg.youtube_api_key:
+                job.status = "completed"
+                job.completed_at = utcnow()
+                db.flush()
+                return job
+
+            now = utcnow()
+            stale_cutoff = now - datetime.timedelta(hours=self.cfg.catalog_validation_interval_hours)
+            expiring_soon = now + datetime.timedelta(days=3)
+
+            # 1. Prioritize videos currently in active queues
+            queued_vids = list(
+                db.execute(select(QueueItem.video_id).where(QueueItem.status.in_(["queued", "playing"])))
+                .scalars()
+                .all()
+            )
+            candidate_vids: list[str] = []
+            if queued_vids:
+                stale_queued = (
+                    db.execute(
+                        select(SongVersion.youtube_video_id)
+                        .where(
+                            SongVersion.youtube_video_id.in_(queued_vids),
+                            or_(
+                                SongVersion.last_validated_at.is_(None),
+                                SongVersion.last_validated_at < stale_cutoff,
+                            ),
+                        )
+                        .limit(max_videos)
+                    )
+                    .scalars()
+                    .all()
+                )
+                candidate_vids.extend(stale_queued)
+
+            # 2. Fill remaining slots with expiring or oldest-validated popular versions
+            remaining_slots = max(0, max_videos - len(candidate_vids))
+            if remaining_slots > 0:
+                more = (
+                    db.execute(
+                        select(SongVersion.youtube_video_id)
+                        .where(
+                            SongVersion.availability_status != "blocked",
+                            or_(
+                                SongVersion.metadata_expires_at.is_(None),
+                                SongVersion.metadata_expires_at <= expiring_soon,
+                                SongVersion.last_validated_at.is_(None),
+                                SongVersion.last_validated_at < stale_cutoff,
+                            ),
+                        )
+                        .order_by(SongVersion.play_count.desc(), SongVersion.last_validated_at.asc())
+                        .limit(remaining_slots)
+                    )
+                    .scalars()
+                    .all()
+                )
+                for vid in more:
+                    if vid not in candidate_vids:
+                        candidate_vids.append(vid)
+
+            if candidate_vids:
+                res = self.fetch_videos_batch(db, candidate_vids, is_validation=True)
+                job.checked_count = len(candidate_vids)
+                job.updated_count = len(res["found"])
+                job.unavailable_count = len(res["missing"]) + sum(
+                    1
+                    for v in res["found"].values()
+                    if not v.embeddable or v.availability_status != "available"
+                )
+                job.error_count = res["errors"]
+
+            job.status = "completed"
+            job.completed_at = utcnow()
+            db.flush()
+            return job
+        finally:
+            _validation_job_lock.release()
+
+    @staticmethod
+    def _version_to_search_item(v: SongVersion) -> dict[str, Any]:
+        return {
+            "song_id": v.song_id,
+            "video_id": v.youtube_video_id,
+            "title": v.youtube_title,
+            "display_title": v.youtube_title,
+            "artist": v.youtube_channel_title or "",
+            "channel_title": v.youtube_channel_title or "",
+            "duration_seconds": v.duration_seconds,
+            "duration_formatted": format_duration(v.duration_seconds),
+            "thumbnail_url": v.thumbnail_reference
+            or f"https://i.ytimg.com/vi/{v.youtube_video_id}/hqdefault.jpg",
+            "version_type": v.version_type,
+            "version_label": serialize_version(v)["version_label"],
+            "versions": [serialize_version(v)],
+            "versions_count": 1,
+        }
+
+
+# Backward-compatible helpers used by existing routes & tests
 def serialize_song(ref: SongReference) -> dict[str, Any]:
     return {
         "video_id": ref.video_id,
@@ -113,39 +697,6 @@ def serialize_song(ref: SongReference) -> dict[str, Any]:
     }
 
 
-def _today_key() -> str:
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
-
-
-def get_or_create_quota_row(db: Session) -> ApiQuotaUsage:
-    key = _today_key()
-    row = db.execute(select(ApiQuotaUsage).where(ApiQuotaUsage.day_key == key)).scalar_one_or_none()
-    if row is None:
-        row = ApiQuotaUsage(day_key=key, updated_at=utcnow())
-        db.add(row)
-        db.flush()
-    return row
-
-
-def record_quota_usage(
-    db: Session,
-    units: int = 0,
-    search_calls: int = 0,
-    video_calls: int = 0,
-    cache_hits: int = 0,
-    playback_errors: int = 0,
-) -> ApiQuotaUsage:
-    row = get_or_create_quota_row(db)
-    row.units_used += units
-    row.search_calls += search_calls
-    row.video_calls += video_calls
-    row.cache_hits += cache_hits
-    row.playback_errors += playback_errors
-    row.updated_at = utcnow()
-    db.flush()
-    return row
-
-
 def upsert_song_reference(
     db: Session,
     video_id: str,
@@ -157,165 +708,49 @@ def upsert_song_reference(
     genre: str | None = None,
     is_embeddable: bool = True,
 ) -> SongReference:
-    clean_title, parsed_artist = normalize_song_title(title)
-    final_artist = sanitize_text(artist, 120) if artist else parsed_artist
-    thumb = thumbnail_url or f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
-    search_blob = " ".join(
-        p for p in [clean_title, final_artist or "", channel_title or "", genre or ""] if p
-    ).lower()
-
+    """Upsert into both catalog (Song + SongVersion) and legacy SongReference."""
+    upsert_catalog_entry(
+        db,
+        youtube_video_id=video_id,
+        youtube_title=title,
+        title=title,
+        artist=artist or "",
+        genre=genre,
+        duration_seconds=duration_seconds,
+        thumbnail_reference=thumbnail_url,
+        youtube_channel_title=channel_title,
+        embeddable=is_embeddable,
+        availability_status="available" if is_embeddable else "unavailable",
+        metadata_source="curated",
+        validated_now=True,
+    )
     ref = db.get(SongReference, video_id)
-    if ref is None:
-        ref = SongReference(
-            video_id=video_id,
-            title=clean_title,
-            artist=final_artist,
-            channel_title=sanitize_text(channel_title, 120) or None,
-            duration_seconds=duration_seconds,
-            thumbnail_url=thumb,
-            genre=genre,
-            search_text=search_blob,
-            is_embeddable=is_embeddable,
-            updated_at=utcnow(),
-        )
-        db.add(ref)
-    else:
-        ref.title = clean_title
-        if final_artist:
-            ref.artist = final_artist
-        if channel_title:
-            ref.channel_title = sanitize_text(channel_title, 120)
-        if duration_seconds is not None:
-            ref.duration_seconds = duration_seconds
-        if thumb:
-            ref.thumbnail_url = thumb
-        if genre and not ref.genre:
-            ref.genre = genre
-        ref.search_text = search_blob
-        ref.is_embeddable = is_embeddable
-        ref.updated_at = utcnow()
-    db.flush()
+    assert ref is not None
     return ref
 
 
-def search_local_catalog(
-    db: Session,
-    query: str,
-    limit: int = 12,
-    offset: int = 0,
-    genre: str | None = None,
-) -> list[SongReference]:
-    """Search existing fresh song references in the database before hitting YouTube API."""
-    fresh_cutoff = utcnow() - datetime.timedelta(days=REFERENCE_FRESHNESS_DAYS)
-    stmt = select(SongReference).where(
-        SongReference.is_embeddable.is_(True),
-        SongReference.updated_at >= fresh_cutoff,
-    )
-    if genre:
-        stmt = stmt.where(SongReference.genre == genre)
-    tokens = [t.strip().lower() for t in query.split() if len(t.strip()) >= 2]
-    for tok in tokens[:5]:
-        like_pat = f"%{tok}%"
-        stmt = stmt.where(
-            or_(
-                SongReference.search_text.ilike(like_pat),
-                SongReference.title.ilike(like_pat),
-            )
-        )
-    stmt = stmt.order_by(SongReference.play_count.desc(), SongReference.updated_at.desc())
-    return list(db.execute(stmt.offset(offset).limit(limit)).scalars().all())
-
-
-def get_popular_songs(db: Session, limit: int = 12) -> list[dict[str, Any]]:
-    rows = (
-        db.execute(
-            select(SongReference)
-            .where(SongReference.is_embeddable.is_(True))
-            .order_by(SongReference.play_count.desc(), SongReference.updated_at.desc())
-            .limit(limit)
-        )
-        .scalars()
-        .all()
-    )
-    return [serialize_song(r) for r in rows]
-
-
-def _fetch_videos_details(
-    db: Session,
-    video_ids: list[str],
-    cfg: Config,
-    genre: str | None = None,
-) -> list[SongReference]:
-    """Fetch video metadata, duration, and embeddable status from YouTube Data API v3."""
-    if not video_ids or not cfg.youtube_api_key:
-        return []
-    resp = requests.get(
-        f"{YOUTUBE_API_BASE}/videos",
-        params={
-            "part": "snippet,contentDetails,status",
-            "id": ",".join(video_ids[:25]),
-            "key": cfg.youtube_api_key,
-        },
-        timeout=8,
-    )
-    resp.raise_for_status()
-    record_quota_usage(db, units=1, video_calls=1)
-    data = resp.json()
-    refs: list[SongReference] = []
-    for item in data.get("items", []):
-        vid = item.get("id")
-        if not vid:
-            continue
-        status = item.get("status", {})
-        embeddable = bool(status.get("embeddable", True))
-        privacy = status.get("privacyStatus", "public")
-        if privacy == "private":
-            embeddable = False
-        snippet = item.get("snippet", {})
-        thumbs = snippet.get("thumbnails", {})
-        thumb_url = (
-            thumbs.get("high", {}).get("url")
-            or thumbs.get("medium", {}).get("url")
-            or f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
-        )
-        duration_s = parse_iso8601_duration(item.get("contentDetails", {}).get("duration"))
-        ref = upsert_song_reference(
-            db,
-            video_id=vid,
-            title=snippet.get("title", vid),
-            channel_title=snippet.get("channelTitle"),
-            duration_seconds=duration_s,
-            thumbnail_url=thumb_url,
-            genre=genre,
-            is_embeddable=embeddable,
-        )
-        if embeddable:
-            refs.append(ref)
-    return refs
-
-
 def resolve_video_reference(db: Session, raw_input: str, cfg: Config) -> SongReference | None:
-    """Resolve a direct YouTube link or video ID into a SongReference."""
+    """Resolve a direct YouTube link or video ID (never consumes search.list quota!)."""
     video_id = extract_youtube_video_id(raw_input)
     if not video_id:
         return None
-    existing = db.get(SongReference, video_id)
-    if existing and existing.is_embeddable:
-        record_quota_usage(db, cache_hits=1)
-        return existing
+    svc = YouTubeService(cfg)
+    ver = db.execute(
+        select(SongVersion).where(SongVersion.youtube_video_id == video_id)
+    ).scalar_one_or_none()
+    if ver is not None:
+        val = svc.validate_for_enqueue(db, video_id)
+        ref = db.get(SongReference, video_id)
+        if ref is not None:
+            return ref
 
-    # Prefer official YouTube Data API v3 when key is configured
+    # Direct link not yet in catalog -> use videos.list (1 unit, NOT search.list!)
     if cfg.youtube_api_key:
-        quota = get_or_create_quota_row(db)
-        if quota.units_used < cfg.youtube_daily_quota:
-            try:
-                refs = _fetch_videos_details(db, [video_id], cfg)
-                if refs:
-                    return refs[0]
-            except Exception as exc:
-                logging.warning("YouTube videos.list failed for %s: %s", video_id, exc)
+        res = svc.fetch_videos_batch(db, [video_id], source="user_link", curation_status="pending")
+        if video_id in res["found"]:
+            return db.get(SongReference, video_id)
 
-    # Safe official oEmbed fallback for direct links (no scraping, official YouTube endpoint)
+    # Safe official oEmbed fallback when API key is not configured
     try:
         oembed = requests.get(
             "https://www.youtube.com/oembed",
@@ -324,199 +759,72 @@ def resolve_video_reference(db: Session, raw_input: str, cfg: Config) -> SongRef
         )
         if oembed.status_code == 200:
             payload = oembed.json()
-            return upsert_song_reference(
+            upsert_catalog_entry(
                 db,
-                video_id=video_id,
-                title=payload.get("title", f"YouTube {video_id}"),
-                channel_title=payload.get("author_name"),
-                thumbnail_url=payload.get(
+                youtube_video_id=video_id,
+                youtube_title=payload.get("title", f"YouTube {video_id}"),
+                youtube_channel_title=payload.get("author_name"),
+                thumbnail_reference=payload.get(
                     "thumbnail_url", f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
                 ),
-                is_embeddable=True,
+                metadata_source="oembed",
+                curation_status="pending",
+                validated_now=False,
             )
-    except Exception as exc:
-        logging.warning("YouTube oEmbed failed for %s: %s", video_id, exc)
+            return db.get(SongReference, video_id)
+    except Exception:
+        pass
 
-    return upsert_song_reference(
+    upsert_catalog_entry(
         db,
-        video_id=video_id,
-        title=f"Vídeo YouTube ({video_id})",
-        is_embeddable=True,
+        youtube_video_id=video_id,
+        youtube_title=f"Vídeo YouTube ({video_id})",
+        metadata_source="user_link",
+        curation_status="pending",
+        validated_now=False,
     )
+    return db.get(SongReference, video_id)
 
 
-def search_songs(
-    db: Session,
-    query: str,
-    cfg: Config,
-    include_non_karaoke: bool = False,
-    page: int = 1,
-    per_page: int = 10,
-    genre: str | None = None,
-) -> dict[str, Any]:
-    """Search songs: direct URL/ID -> local cache -> YouTube Data API v3."""
-    clean_query = sanitize_text(query, 120)
-    if not clean_query:
-        return {
-            "results": get_popular_songs(db, limit=per_page),
-            "source": "popular",
-            "quota_warning": None,
-            "api_configured": bool(cfg.youtube_api_key),
-        }
+def mark_video_playback_failure(db: Session, video_id: str, error_code: int) -> dict[str, Any]:
+    """Handle YouTube IFrame error: distinguish permanent vs temporary/regional and return alternatives."""
+    record_quota_usage(db, playback_errors=1)
+    ver = db.execute(
+        select(SongVersion).where(SongVersion.youtube_video_id == video_id)
+    ).scalar_one_or_none()
+    alternatives: list[dict[str, Any]] = []
 
-    # 1. Direct YouTube video URL / ID
-    direct_vid = extract_youtube_video_id(clean_query)
-    if direct_vid:
-        ref = resolve_video_reference(db, direct_vid, cfg)
-        return {
-            "results": [serialize_song(ref)] if ref else [],
-            "source": "direct_link",
-            "quota_warning": None,
-            "api_configured": bool(cfg.youtube_api_key),
-        }
+    if ver is not None:
+        ver.playback_error_count += 1
+        # Codes 100 (not found/removed), 101/150 (embed disabled by owner)
+        if error_code in (100, 101, 150):
+            # Mark temporarily_unavailable on first error (avoid global block for regional restriction),
+            # and unavailable after repeated confirmed failures or code 100
+            if error_code == 100 or ver.playback_error_count >= 2:
+                ver.embeddable = False
+                ver.availability_status = "unavailable"
+                ref = db.get(SongReference, video_id)
+                if ref:
+                    ref.is_embeddable = False
+            else:
+                ver.availability_status = "temporarily_unavailable"
+                # Force re-validation on next attempt
+                ver.last_validated_at = None
+        ver.updated_at = utcnow()
+        alternatives = get_alternative_versions(db, ver.song_id, exclude_video_id=video_id)
+    elif error_code in (100, 101, 150):
+        ref = db.get(SongReference, video_id)
+        if ref:
+            ref.is_embeddable = False
 
-    # 2. Check query deduplication cache
-    cache_key = (clean_query.lower(), include_non_karaoke)
-    now_ts = time.time()
-    with _query_cache_lock:
-        cached = _query_cache.get(cache_key)
-        if cached and cached[0] > now_ts:
-            cached_ids = cached[1]
-            rows = [db.get(SongReference, vid) for vid in cached_ids]
-            valid_rows = [r for r in rows if r is not None and r.is_embeddable]
-            if valid_rows:
-                record_quota_usage(db, cache_hits=1)
-                start = (page - 1) * per_page
-                return {
-                    "results": [serialize_song(r) for r in valid_rows[start : start + per_page]],
-                    "source": "cache",
-                    "quota_warning": None,
-                    "api_configured": bool(cfg.youtube_api_key),
-                }
-
-    # 3. Search local DB references first
-    local_hits = search_local_catalog(
-        db, clean_query, limit=per_page, offset=(page - 1) * per_page, genre=genre
-    )
-    if len(local_hits) >= 5 or not cfg.youtube_api_key:
-        if local_hits:
-            record_quota_usage(db, cache_hits=1)
-        warning = None
-        if not cfg.youtube_api_key:
-            warning = (
-                "A chave YOUTUBE_API_KEY ainda não está configurada no servidor. "
-                "Exibindo resultados do catálogo local — você também pode colar um link direto do YouTube."
-            )
-        return {
-            "results": [serialize_song(r) for r in local_hits],
-            "source": "catalog",
-            "quota_warning": warning,
-            "api_configured": bool(cfg.youtube_api_key),
-        }
-
-    # 4. Query YouTube Data API v3 (respecting daily quota)
-    quota = get_or_create_quota_row(db)
-    if quota.units_used + 101 > cfg.youtube_daily_quota:
-        return {
-            "results": [serialize_song(r) for r in local_hits],
-            "source": "catalog_quota_limit",
-            "quota_warning": (
-                "Limite diário de consultas da API do YouTube atingido. "
-                "Mostrando resultados em cache ou cole o link direto do YouTube."
-            ),
-            "api_configured": True,
-        }
-
-    search_term = clean_query
-    if not include_non_karaoke and "karaoke" not in search_term.lower() and "karaokê" not in search_term.lower():
-        search_term = f"{search_term} karaoke"
-
-    try:
-        resp = requests.get(
-            f"{YOUTUBE_API_BASE}/search",
-            params={
-                "part": "snippet",
-                "type": "video",
-                "videoEmbeddable": "true",
-                "q": search_term,
-                "maxResults": min(max(per_page, 10), 20),
-                "key": cfg.youtube_api_key,
-            },
-            timeout=8,
-        )
-        resp.raise_for_status()
-        record_quota_usage(db, units=100, search_calls=1)
-        items = resp.json().get("items", [])
-        video_ids = [
-            it["id"]["videoId"]
-            for it in items
-            if isinstance(it.get("id"), dict) and it["id"].get("videoId")
-        ]
-        refs = _fetch_videos_details(db, video_ids, cfg, genre=genre) if video_ids else []
-        with _query_cache_lock:
-            _query_cache[cache_key] = (now_ts + QUERY_CACHE_TTL_S, [r.video_id for r in refs])
-            if len(_query_cache) > 500:
-                _query_cache.clear()
-        return {
-            "results": [serialize_song(r) for r in refs[:per_page]],
-            "source": "youtube_api",
-            "quota_warning": None,
-            "api_configured": True,
-        }
-    except Exception as exc:
-        logging.error("YouTube Data API search error: %s", exc)
-        return {
-            "results": [serialize_song(r) for r in local_hits],
-            "source": "catalog_fallback",
-            "quota_warning": "Não foi possível consultar o YouTube agora. Exibindo catálogo em cache.",
-            "api_configured": True,
-        }
-
-
-def import_playlist_references(
-    db: Session,
-    playlist_url: str,
-    cfg: Config,
-    max_items: int = 20,
-) -> tuple[bool, str, list[dict[str, Any]]]:
-    """Import embeddable video references from a public YouTube playlist via official API."""
-    playlist_id = extract_youtube_playlist_id(playlist_url)
-    if not playlist_id:
-        return False, "Link de playlist do YouTube inválido.", []
-    if not cfg.youtube_api_key:
-        return False, "Importação de playlists requer YOUTUBE_API_KEY configurada no servidor.", []
-    quota = get_or_create_quota_row(db)
-    if quota.units_used + 2 > cfg.youtube_daily_quota:
-        return False, "Cota diária da API do YouTube atingida.", []
-    try:
-        resp = requests.get(
-            f"{YOUTUBE_API_BASE}/playlistItems",
-            params={
-                "part": "contentDetails",
-                "playlistId": playlist_id,
-                "maxResults": min(max_items, 25),
-                "key": cfg.youtube_api_key,
-            },
-            timeout=8,
-        )
-        resp.raise_for_status()
-        record_quota_usage(db, units=1, video_calls=1)
-        vids = [
-            it["contentDetails"]["videoId"]
-            for it in resp.json().get("items", [])
-            if it.get("contentDetails", {}).get("videoId")
-        ]
-        refs = _fetch_videos_details(db, vids, cfg)
-        return True, f"{len(refs)} músicas encontradas na playlist.", [serialize_song(r) for r in refs]
-    except Exception as exc:
-        logging.warning("Playlist import failed: %s", exc)
-        return False, "Não foi possível importar esta playlist (verifique se é pública).", []
+    db.flush()
+    return {
+        "video_id": video_id,
+        "error_code": error_code,
+        "alternatives": alternatives,
+    }
 
 
 def mark_video_unembeddable(db: Session, video_id: str) -> None:
-    ref = db.get(SongReference, video_id)
-    if ref:
-        ref.is_embeddable = False
-        ref.updated_at = utcnow()
-    record_quota_usage(db, playback_errors=1)
-    db.flush()
+    """Legacy wrapper for permanent unembeddable marking."""
+    mark_video_playback_failure(db, video_id, 100)

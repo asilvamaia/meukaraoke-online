@@ -9,16 +9,25 @@ from pikaraoke.config import Config
 
 
 @pytest.fixture
-def app_and_socketio():
+def app_and_socketio(tmp_path):
+    db_file = tmp_path / "test_mko.db"
     cfg = Config(
         app_name="meukaraoke-online-test",
         app_env="testing",
         public_base_url="http://localhost:8080",
         secret_key="test-secret-key-not-for-production",
-        database_url="sqlite:///:memory:",
+        database_url=f"sqlite:///{db_file.as_posix()}",
         redis_url="",
         youtube_api_key="",
         youtube_daily_quota=1000,
+        youtube_search_daily_limit=10,
+        youtube_general_daily_limit=1000,
+        catalog_enabled=True,
+        catalog_initial_target=10000,
+        catalog_validation_batch_size=50,
+        catalog_validation_interval_hours=24,
+        catalog_metadata_max_age_days=30,
+        catalog_auto_import_enabled=True,
         room_idle_timeout=3600,
         room_retention_seconds=3600,
         max_room_participants=5,

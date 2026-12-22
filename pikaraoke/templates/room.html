@@ -207,10 +207,30 @@
             </button>
           </div>
         </div>
-        <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap" style="gap: 0.5rem;">
-          <label class="checkbox is-size-7">
-            <input id="chk-non-karaoke" type="checkbox"> Incluir vídeos sem "karaokê" no título
-          </label>
+        <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap mt-2" style="gap: 0.5rem;">
+          <div class="is-flex is-align-items-center is-flex-wrap-wrap" style="gap: 0.45rem;">
+            <div class="select is-small">
+              <select id="filter-language" title="Idioma">
+                <option value="">Todos idiomas</option>
+                <option value="pt-BR">Português</option>
+                <option value="en">Inglês</option>
+                <option value="es">Espanhol</option>
+              </select>
+            </div>
+            <div class="select is-small">
+              <select id="filter-version" title="Tipo de versão">
+                <option value="">Todas versões</option>
+                <option value="karaoke_instrumental">Karaokê Instrumental</option>
+                <option value="playback_lyrics">Playback com Letra</option>
+                <option value="acoustic">Acústico</option>
+                <option value="alt_key">Tom Alternativo</option>
+                <option value="duet">Dueto</option>
+              </select>
+            </div>
+            <label class="checkbox is-size-7 ml-1">
+              <input id="chk-non-karaoke" type="checkbox"> Incluir sem "karaokê"
+            </label>
+          </div>
           <div class="is-flex is-align-items-center" style="gap: 0.5rem;">
             <input id="input-duet" class="input is-small" type="text" maxlength="40" placeholder="Dueto com (opcional)" style="max-width: 170px;">
             {% if snapshot.me.role in ('host', 'kj') %}
@@ -221,8 +241,11 @@
       </form>
 
       <div class="genre-strip mt-3">
+        <button type="button" class="button is-small is-rounded is-primary genre-chip" data-genre="" data-query="">
+          Todos
+        </button>
         {% for g in genres %}
-        <button type="button" class="button is-small is-rounded is-dark genre-chip" data-genre="{{ g.id }}" data-query="{{ g.query }}">
+        <button type="button" class="button is-small is-rounded is-dark genre-chip" data-genre="{{ g.id }}" data-query="">
           {{ g.label }}
         </button>
         {% endfor %}
@@ -232,11 +255,21 @@
     <div id="search-quota-warning" class="notification is-warning is-light py-2 px-3 is-size-7" style="display: none;"></div>
 
     <div class="box p-3">
-      <div class="is-flex is-justify-content-space-between is-align-items-center mb-3 px-2">
-        <h2 id="search-results-heading" class="title is-5 mb-0">Músicas Populares</h2>
-        <span id="search-loading" class="tag is-info is-light" style="display: none;">Buscando...</span>
+      <div class="is-flex is-justify-content-space-between is-align-items-center mb-3 px-2 is-flex-wrap-wrap" style="gap: 0.5rem;">
+        <h2 id="search-results-heading" class="title is-5 mb-0">Catálogo de Karaokê</h2>
+        <div class="is-flex is-align-items-center" style="gap: 0.5rem;">
+          <span id="search-source-badge" class="tag is-success is-light is-small" style="display: none;">Catálogo Local</span>
+          <span id="search-loading" class="tag is-info is-light" style="display: none;">Buscando...</span>
+        </div>
       </div>
       <ul id="search-results-list" class="search_result_items"></ul>
+      <div id="youtube-fallback-bar" class="has-text-centered py-4 mt-2" style="display: none; border-top: 1px solid var(--bulma-border-weak);">
+        <p class="is-size-7 has-text-grey-light mb-2">Não encontrou sua música no catálogo local?</p>
+        <button type="button" id="btn-search-youtube" class="button is-danger is-light has-text-weight-bold">
+          <span class="icon"><i class="ph ph-youtube-logo"></i></span>
+          <span>Não encontrou sua música? Pesquisar no YouTube</span>
+        </button>
+      </div>
     </div>
   </section>
 

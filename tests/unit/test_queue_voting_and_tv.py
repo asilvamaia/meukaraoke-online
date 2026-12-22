@@ -116,9 +116,9 @@ def test_voting_and_idempotent_tv_song_ended(app, socketio):
     assert hist[0]["audience_score"] == 8.0
     assert hist[0]["fun_score"] == 88
 
-    # TV reports unembeddable error (150) on song 2 -> marks unembeddable & clears stage
+    # TV reports removed video error (100) on song 2 -> marks unembeddable & clears stage
     pb_id_2 = snap2["now_playing"]["playback_id"]
-    ws_tv.emit("tv_playback_error", {"playback_id": pb_id_2, "video_id": "vidTest0002", "error_code": 150})
+    ws_tv.emit("tv_playback_error", {"playback_id": pb_id_2, "video_id": "vidTest0002", "error_code": 100})
     snap3 = host.get(f"/api/rooms/{code}/snapshot").get_json()["snapshot"]
     assert snap3["now_playing"]["is_playing"] is False
     with session_scope() as db:

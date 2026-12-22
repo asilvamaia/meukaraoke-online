@@ -46,6 +46,14 @@ class Config:
     redis_url: str
     youtube_api_key: str
     youtube_daily_quota: int
+    youtube_search_daily_limit: int
+    youtube_general_daily_limit: int
+    catalog_enabled: bool
+    catalog_initial_target: int
+    catalog_validation_batch_size: int
+    catalog_validation_interval_hours: int
+    catalog_metadata_max_age_days: int
+    catalog_auto_import_enabled: bool
     room_idle_timeout: int  # seconds
     room_retention_seconds: int  # seconds before closed/expired rooms are purged
     max_room_participants: int
@@ -90,6 +98,14 @@ class Config:
             redis_url=os.environ.get("REDIS_URL", "").strip(),
             youtube_api_key=os.environ.get("YOUTUBE_API_KEY", "").strip(),
             youtube_daily_quota=_env_int("YOUTUBE_DAILY_QUOTA", 9500),
+            youtube_search_daily_limit=_env_int("YOUTUBE_SEARCH_DAILY_LIMIT", 100),
+            youtube_general_daily_limit=_env_int("YOUTUBE_GENERAL_DAILY_LIMIT", 10000),
+            catalog_enabled=_env_bool("CATALOG_ENABLED", True),
+            catalog_initial_target=_env_int("CATALOG_INITIAL_TARGET", 10000),
+            catalog_validation_batch_size=min(50, max(1, _env_int("CATALOG_VALIDATION_BATCH_SIZE", 50))),
+            catalog_validation_interval_hours=max(1, _env_int("CATALOG_VALIDATION_INTERVAL_HOURS", 24)),
+            catalog_metadata_max_age_days=min(30, max(1, _env_int("CATALOG_METADATA_MAX_AGE_DAYS", 30))),
+            catalog_auto_import_enabled=_env_bool("CATALOG_AUTO_IMPORT_ENABLED", True),
             room_idle_timeout=_env_int("ROOM_IDLE_TIMEOUT", 6 * 3600),  # 6 hours default
             room_retention_seconds=_env_int("ROOM_RETENTION_SECONDS", 48 * 3600),  # 48h
             max_room_participants=_env_int("MAX_ROOM_PARTICIPANTS", 120),

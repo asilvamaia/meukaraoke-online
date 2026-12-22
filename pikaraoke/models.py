@@ -142,6 +142,9 @@ class QueueItem(Base):
     video_id: Mapped[str] = mapped_column(
         String(16), ForeignKey("song_references.video_id"), nullable=False
     )
+    song_version_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("song_versions.id", ondelete="SET NULL"), nullable=True
+    )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     artist: Mapped[str | None] = mapped_column(String(120), nullable=True)
     thumbnail_url: Mapped[str] = mapped_column(String(500), nullable=False, default="")
@@ -297,4 +300,149 @@ class ApiQuotaUsage(Base):
     video_calls: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     cache_hits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     playback_errors: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    local_search_hits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    validation_calls: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    import_calls: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    api_errors: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class Artist(Base):
+    __tablename__ = "artists"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    normalized_name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False, index=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class Genre(Base):
+    __tablename__ = "genres"
+
+    id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    normalized_name: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class Song(Base):
+    __tablename__ = "songs"
+    __table_args__ = (
+        Index("ix_songs_norm_title_artist", "normalized_title", "normalized_artist"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    normalized_title: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    artist_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("artists.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    artist: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    normalized_artist: Mapped[str] = mapped_column(String(120), nullable=False, default="", index=True)
+    genre: Mapped[str | None] = mapped_column(String(60), nullable=True, index=True)
+    release_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    language: Mapped[str] = mapped_column(String(16), nullable=False, default="pt-BR", index=True)
+    search_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    curation_status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="approved", index=True
+    )
+    curation_quality: Mapped[int] = mapped_column(Integer, nullable=False, default=80)
+    play_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, index=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+    versions: Mapped[list["SongVersion"]] = relationship(
+        back_populates="song", cascade="all, delete-orphan"
+    )
+    aliases: Mapped[list["SearchAlias"]] = relationship(
+        back_populates="song", cascade="all, delete-orphan"
+    )
+
+
+class SongVersion(Base):
+    __tablename__ = "song_versions"
+    __table_args__ = (
+        Index("ix_song_versions_status_expires", "availability_status", "metadata_expires_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    song_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("songs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    youtube_video_id: Mapped[str] = mapped_column(String(16), unique=True, nullable=False, index=True)
+    youtube_channel_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    youtube_channel_title: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    youtube_title: Mapped[str] = mapped_column(String(240), nullable=False)
+    thumbnail_reference: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    version_type: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="karaoke_instrumental", index=True
+    )
+    embeddable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, index=True)
+    availability_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="available", index=True
+    )
+    region_restrictions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    metadata_source: Mapped[str] = mapped_column(String(32), nullable=False, default="curated")
+    last_validated_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime, nullable=True, index=True
+    )
+    metadata_expires_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime, nullable=True, index=True
+    )
+    playback_error_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    play_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, index=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+    song: Mapped["Song"] = relationship(back_populates="versions")
+
+
+class SearchAlias(Base):
+    __tablename__ = "search_aliases"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    song_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("songs.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    artist_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("artists.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    alias: Mapped[str] = mapped_column(String(160), nullable=False)
+    normalized_alias: Mapped[str] = mapped_column(String(160), nullable=False, index=True)
+
+    song: Mapped["Song | None"] = relationship(back_populates="aliases")
+
+
+class CatalogImport(Base):
+    __tablename__ = "catalog_imports"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    source_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    source_ref: Mapped[str] = mapped_column(String(500), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="running", index=True)
+    total_found: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    imported_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    duplicate_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    unavailable_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    incompatible_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    next_page_token: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    completed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ValidationJob(Base):
+    __tablename__ = "validation_jobs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    trigger: Mapped[str] = mapped_column(String(24), nullable=False, default="scheduled")
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="running", index=True)
+    checked_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    unavailable_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    started_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    completed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)

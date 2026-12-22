@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import json
 import logging
 import secrets
 from collections import deque
@@ -10,6 +11,7 @@ from collections import deque
 import psutil
 from flask import (
     Blueprint,
+    Response,
     current_app,
     jsonify,
     redirect,
@@ -19,21 +21,36 @@ from flask import (
     url_for,
 )
 from sqlalchemy import func, select
+from sqlalchemy.orm import selectinload
 
 from pikaraoke import VERSION
 from pikaraoke.db import check_db_health, session_scope
 from pikaraoke.lib.branding import APP_NAME
 from pikaraoke.models import (
-    ApiQuotaUsage,
+    CatalogImport,
     Participant,
     PlayHistory,
     Room,
+    Song,
     SongReference,
+    SongVersion,
+    ValidationJob,
+    utcnow,
 )
 from pikaraoke.routes.socket_events import broadcast_to_room, get_connected_socket_count
-from pikaraoke.security import get_client_ip
+from pikaraoke.security import extract_youtube_video_id, get_client_ip, sanitize_text
+from pikaraoke.services.catalog_service import (
+    GENRE_DEFINITIONS,
+    VERSION_TYPE_LABELS,
+    export_catalog_json,
+    get_catalog_metrics,
+    import_csv_or_json,
+    merge_songs,
+    normalize_search_text,
+    upsert_catalog_entry,
+)
 from pikaraoke.services.room_service import close_room
-from pikaraoke.services.youtube_service import get_or_create_quota_row
+from pikaraoke.services.youtube_service import YouTubeService, get_quota_status
 
 bp = Blueprint("platform_admin", __name__, url_prefix="/plataforma")
 
@@ -94,17 +111,39 @@ def dashboard():
         ).scalar_one()
         total_songs_played = db.execute(select(func.count(PlayHistory.id))).scalar_one()
         catalog_count = db.execute(select(func.count(SongReference.video_id))).scalar_one()
-        quota = get_or_create_quota_row(db)
-        quota_data = {
-            "day_key": quota.day_key,
-            "units_used": quota.units_used,
-            "daily_limit": cfg.youtube_daily_quota,
-            "search_calls": quota.search_calls,
-            "video_calls": quota.video_calls,
-            "cache_hits": quota.cache_hits,
-            "playback_errors": quota.playback_errors,
-            "api_configured": bool(cfg.youtube_api_key),
-        }
+        quota_data = get_quota_status(db, cfg)
+        catalog_metrics = get_catalog_metrics(db)
+        recent_imports = (
+            db.execute(select(CatalogImport).order_by(CatalogImport.created_at.desc()).limit(10))
+            .scalars()
+            .all()
+        )
+        recent_jobs = (
+            db.execute(select(ValidationJob).order_by(ValidationJob.started_at.desc()).limit(10))
+            .scalars()
+            .all()
+        )
+        pending_songs = (
+            db.execute(
+                select(Song)
+                .options(selectinload(Song.versions))
+                .where(Song.curation_status == "pending")
+                .order_by(Song.created_at.desc())
+                .limit(25)
+            )
+            .scalars()
+            .all()
+        )
+        recent_songs = (
+            db.execute(
+                select(Song)
+                .options(selectinload(Song.versions))
+                .order_by(Song.updated_at.desc())
+                .limit(30)
+            )
+            .scalars()
+            .all()
+        )
         rooms_list = [
             {
                 "id": r.id,
@@ -116,6 +155,65 @@ def dashboard():
                 "is_locked": r.is_locked,
             }
             for r in active_rooms
+        ]
+        imports_list = [
+            {
+                "id": im.id,
+                "source_type": im.source_type,
+                "source_ref": im.source_ref,
+                "status": im.status,
+                "total_found": im.total_found,
+                "imported_count": im.imported_count,
+                "duplicate_count": im.duplicate_count,
+                "unavailable_count": im.unavailable_count,
+                "incompatible_count": im.incompatible_count,
+                "error_count": im.error_count,
+                "can_resume": bool(im.status == "paused" and im.next_page_token),
+            }
+            for im in recent_imports
+        ]
+        jobs_list = [
+            {
+                "id": j.id,
+                "trigger": j.trigger,
+                "status": j.status,
+                "checked_count": j.checked_count,
+                "updated_count": j.updated_count,
+                "unavailable_count": j.unavailable_count,
+                "error_count": j.error_count,
+                "started_at": j.started_at.strftime("%d/%m %H:%M"),
+            }
+            for j in recent_jobs
+        ]
+        pending_list = [
+            {
+                "id": s.id,
+                "title": s.title,
+                "artist": s.artist,
+                "genre": s.genre or "",
+                "versions_count": len(s.versions),
+            }
+            for s in pending_songs
+        ]
+        songs_list = [
+            {
+                "id": s.id,
+                "title": s.title,
+                "artist": s.artist,
+                "genre": s.genre or "",
+                "language": s.language,
+                "curation_status": s.curation_status,
+                "versions": [
+                    {
+                        "id": v.id,
+                        "video_id": v.youtube_video_id,
+                        "version_type": v.version_type,
+                        "availability_status": v.availability_status,
+                    }
+                    for v in s.versions
+                ],
+            }
+            for s in recent_songs
         ]
 
     proc = psutil.Process()
@@ -135,6 +233,7 @@ def dashboard():
         "room_idle_timeout_min": cfg.room_idle_timeout // 60,
         "max_room_participants": cfg.max_room_participants,
         "quota": quota_data,
+        "catalog": catalog_metrics,
     }
 
     return render_template(
@@ -144,6 +243,12 @@ def dashboard():
         configured=True,
         metrics=metrics,
         rooms=rooms_list,
+        imports=imports_list,
+        validation_jobs=jobs_list,
+        pending_songs=pending_list,
+        catalog_songs=songs_list,
+        genres=GENRE_DEFINITIONS,
+        version_types=VERSION_TYPE_LABELS,
         logs=list(_LOG_RING)[-40:],
         csrf_token=session["mko_platform_csrf"],
     )
@@ -222,3 +327,205 @@ def terminate_room(room_id: str):
                     {"message": "Esta sala foi encerrada pela administração da plataforma."},
                 )
     return redirect(url_for("platform_admin.dashboard"))
+
+
+def _check_admin_and_csrf() -> tuple[Response, int] | None:
+    if not _is_platform_admin():
+        return jsonify({"ok": False, "error": "Não autorizado."}), 401
+    token = request.form.get("csrf_token", "") or request.headers.get("X-CSRF-Token", "")
+    if not token and request.is_json:
+        token = str((request.get_json(silent=True) or {}).get("csrf_token", ""))
+    if not token or not hmac.compare_digest(token, session.get("mko_platform_csrf", "")):
+        return jsonify({"ok": False, "error": "CSRF inválido."}), 403
+    return None
+
+
+@bp.route("/catalogo/adicionar", methods=["POST"])
+def catalog_add():
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    cfg = current_app.config["APP_CONFIG"]
+    data = request.get_json(silent=True) if request.is_json else request.form
+    vid = extract_youtube_video_id((data or {}).get("youtube_url") or (data or {}).get("youtube_video_id"))
+    if not vid:
+        return jsonify({"ok": False, "error": "Link ou ID do YouTube inválido."}), 400
+    title = sanitize_text((data or {}).get("title"), 200) or f"Vídeo {vid}"
+    artist = sanitize_text((data or {}).get("artist"), 120)
+    genre = sanitize_text((data or {}).get("genre"), 60) or None
+    language = sanitize_text((data or {}).get("language"), 16) or "pt-BR"
+    version_type = sanitize_text((data or {}).get("version_type"), 32) or "karaoke_instrumental"
+    with session_scope() as db:
+        song, ver, created = upsert_catalog_entry(
+            db,
+            youtube_video_id=vid,
+            youtube_title=f"{title} - {artist}".strip(" -"),
+            title=title,
+            artist=artist,
+            genre=genre,
+            language=language,
+            version_type=version_type,
+            metadata_source="curated",
+            curation_status="approved",
+            max_age_days=cfg.catalog_metadata_max_age_days,
+            validated_now=True,
+        )
+        song_id, ver_id = song.id, ver.id
+    if request.is_json:
+        return jsonify({"ok": True, "song_id": song_id, "version_id": ver_id, "created": created})
+    return redirect(url_for("platform_admin.dashboard") + "#catalogo")
+
+
+@bp.route("/catalogo/editar/<song_id>", methods=["POST"])
+def catalog_edit(song_id: str):
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    data = request.get_json(silent=True) if request.is_json else request.form
+    with session_scope() as db:
+        song = db.get(Song, song_id)
+        if song is None:
+            return jsonify({"ok": False, "error": "Música não encontrada."}), 404
+        if (data or {}).get("title"):
+            song.title = sanitize_text(data["title"], 200)
+            song.normalized_title = normalize_search_text(song.title)
+        if "artist" in (data or {}):
+            song.artist = sanitize_text(data["artist"], 120)
+            song.normalized_artist = normalize_search_text(song.artist)
+        if "genre" in (data or {}):
+            song.genre = sanitize_text(data["genre"], 60) or None
+        if "language" in (data or {}):
+            song.language = sanitize_text(data["language"], 16) or "pt-BR"
+        if (data or {}).get("curation_status") in ("approved", "pending", "blocked"):
+            song.curation_status = data["curation_status"]
+        song.search_text = normalize_search_text(f"{song.title} {song.artist} {song.genre or ''}")
+        song.updated_at = utcnow()
+    if request.is_json:
+        return jsonify({"ok": True})
+    return redirect(url_for("platform_admin.dashboard") + "#catalogo")
+
+
+@bp.route("/catalogo/mesclar", methods=["POST"])
+def catalog_merge():
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    data = request.get_json(silent=True) if request.is_json else request.form
+    src = str((data or {}).get("source_song_id", "")).strip()
+    dst = str((data or {}).get("target_song_id", "")).strip()
+    with session_scope() as db:
+        ok = merge_songs(db, src, dst)
+    if request.is_json:
+        return jsonify({"ok": ok}), (200 if ok else 400)
+    return redirect(url_for("platform_admin.dashboard") + "#catalogo")
+
+
+@bp.route("/catalogo/bloquear-versao/<version_id>", methods=["POST"])
+def catalog_block_version(version_id: str):
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    with session_scope() as db:
+        ver = db.get(SongVersion, version_id)
+        if ver is not None:
+            ver.availability_status = "blocked"
+            ver.embeddable = False
+            ver.updated_at = utcnow()
+            ref = db.get(SongReference, ver.youtube_video_id)
+            if ref:
+                ref.is_embeddable = False
+    if request.is_json:
+        return jsonify({"ok": True})
+    return redirect(url_for("platform_admin.dashboard") + "#catalogo")
+
+
+@bp.route("/catalogo/importar-playlist", methods=["POST"])
+def catalog_import_playlist():
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    cfg = current_app.config["APP_CONFIG"]
+    data = request.get_json(silent=True) if request.is_json else request.form
+    url = str((data or {}).get("playlist_url", "")).strip()
+    genre = sanitize_text((data or {}).get("genre"), 60) or None
+    existing_id = str((data or {}).get("import_id", "")).strip() or None
+    with session_scope() as db:
+        imp = YouTubeService(cfg).import_playlist(
+            db, url, genre=genre, max_pages=2, existing_import_id=existing_id
+        )
+        res = {
+            "ok": imp.status in ("completed", "paused"),
+            "import_id": imp.id,
+            "status": imp.status,
+            "total_found": imp.total_found,
+            "imported_count": imp.imported_count,
+            "duplicate_count": imp.duplicate_count,
+            "unavailable_count": imp.unavailable_count,
+            "incompatible_count": imp.incompatible_count,
+            "error_count": imp.error_count,
+        }
+    if request.is_json:
+        return jsonify(res)
+    return redirect(url_for("platform_admin.dashboard") + "#catalogo")
+
+
+@bp.route("/catalogo/importar-arquivo", methods=["POST"])
+def catalog_import_file():
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    cfg = current_app.config["APP_CONFIG"]
+    fmt = str(request.form.get("format", "csv")).strip().lower()
+    if fmt not in ("csv", "json"):
+        fmt = "csv"
+    raw_content = request.form.get("content", "")
+    if not raw_content and "file" in request.files:
+        raw_content = request.files["file"].read().decode("utf-8", errors="ignore")
+    with session_scope() as db:
+        imp = import_csv_or_json(db, raw_content, fmt, cfg)
+        res = {
+            "ok": imp.status == "completed",
+            "import_id": imp.id,
+            "imported_count": imp.imported_count,
+            "duplicate_count": imp.duplicate_count,
+            "incompatible_count": imp.incompatible_count,
+            "error_count": imp.error_count,
+        }
+    if request.is_json:
+        return jsonify(res)
+    return redirect(url_for("platform_admin.dashboard") + "#catalogo")
+
+
+@bp.route("/catalogo/validar-lote", methods=["POST"])
+def catalog_validate_batch():
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    cfg = current_app.config["APP_CONFIG"]
+    with session_scope() as db:
+        job = YouTubeService(cfg).run_validation_batch(
+            db, trigger="manual", max_videos=cfg.catalog_validation_batch_size
+        )
+        res = {
+            "ok": job is not None,
+            "checked": job.checked_count if job else 0,
+            "updated": job.updated_count if job else 0,
+            "unavailable": job.unavailable_count if job else 0,
+        }
+    if request.is_json:
+        return jsonify(res)
+    return redirect(url_for("platform_admin.dashboard") + "#catalogo")
+
+
+@bp.route("/catalogo/exportar", methods=["GET"])
+def catalog_export():
+    if not _is_platform_admin():
+        return jsonify({"ok": False, "error": "Não autorizado."}), 401
+    with session_scope() as db:
+        payload = export_catalog_json(db)
+    resp = Response(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        mimetype="application/json; charset=utf-8",
+    )
+    resp.headers["Content-Disposition"] = 'attachment; filename="catalogo-meukaraoke-online.json"'
+    return resp

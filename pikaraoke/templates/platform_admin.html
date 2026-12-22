@@ -55,12 +55,171 @@
         <div class="box p-4">
           <h2 class="title is-5 mb-3">YouTube Data API ({{ metrics.quota.day_key }})</h2>
           <p><strong>Status da chave:</strong> {{ 'Configurada ✅' if metrics.quota.api_configured else 'Não configurada ⚠️' }}</p>
-          <p><strong>Unidades usadas hoje:</strong> {{ metrics.quota.units_used }} / {{ metrics.quota.daily_limit }}</p>
-          <p><strong>Buscas API:</strong> {{ metrics.quota.search_calls }} &bull; <strong>Vídeos API:</strong> {{ metrics.quota.video_calls }}</p>
-          <p><strong>Cache Hits (economia de cota):</strong> {{ metrics.quota.cache_hits }}</p>
-          <p><strong>Erros de reprodução reportados:</strong> {{ metrics.quota.playback_errors }}</p>
+          <p><strong>Cota Geral:</strong> {{ metrics.quota.units_used }} / {{ metrics.quota.general_daily_limit }} (restam {{ metrics.quota.remaining_general_units }})</p>
+          <p><strong>Cota Pesquisa:</strong> {{ metrics.quota.search_calls }} / {{ metrics.quota.search_daily_limit }} (restam {{ metrics.quota.remaining_search_calls }})</p>
+          <p><strong>Validações:</strong> {{ metrics.quota.validation_calls }} &bull; <strong>Importações:</strong> {{ metrics.quota.import_calls }} &bull; <strong>Erros API:</strong> {{ metrics.quota.api_errors }}</p>
+          <p><strong>Atendidas localmente:</strong> {{ metrics.catalog.local_search_hits }} ({{ metrics.catalog.local_hit_rate_pct }}%) &bull; <strong>Erros TV:</strong> {{ metrics.quota.playback_errors }}</p>
         </div>
       </div>
+    </div>
+
+    <!-- CATÁLOGO MUSICAL -->
+    <div id="catalogo" class="box p-4 mb-4">
+      <div class="is-flex is-justify-content-space-between is-align-items-center mb-3 is-flex-wrap-wrap" style="gap: 0.5rem;">
+        <h2 class="title is-4 mb-0"><i class="ph ph-music-notes mr-1 has-text-link"></i> Catálogo Musical</h2>
+        <div class="buttons are-small mb-0">
+          <form method="post" action="{{ url_for('platform_admin.catalog_validate_batch') }}" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="button is-info is-light"><i class="ph ph-check-circle mr-1"></i> Validar Lote (50)</button>
+          </form>
+          <a href="{{ url_for('platform_admin.catalog_export') }}" class="button is-link is-light"><i class="ph ph-download-simple mr-1"></i> Exportar JSON</a>
+        </div>
+      </div>
+
+      <div class="columns is-multiline mb-3">
+        <div class="column is-2"><div class="notification is-dark py-2 px-3 has-text-centered"><p class="is-size-7">Músicas</p><p class="title is-4">{{ metrics.catalog.total_songs }}</p></div></div>
+        <div class="column is-2"><div class="notification is-dark py-2 px-3 has-text-centered"><p class="is-size-7">Versões</p><p class="title is-4">{{ metrics.catalog.total_versions }}</p></div></div>
+        <div class="column is-2"><div class="notification is-dark py-2 px-3 has-text-centered"><p class="is-size-7">Disponíveis</p><p class="title is-4 has-text-success">{{ metrics.catalog.available_versions }}</p></div></div>
+        <div class="column is-2"><div class="notification is-dark py-2 px-3 has-text-centered"><p class="is-size-7">Indisponíveis</p><p class="title is-4 has-text-danger">{{ metrics.catalog.unavailable_versions }}</p></div></div>
+        <div class="column is-2"><div class="notification is-dark py-2 px-3 has-text-centered"><p class="is-size-7">Expiradas</p><p class="title is-4 has-text-warning">{{ metrics.catalog.expired_versions }}</p></div></div>
+        <div class="column is-2"><div class="notification is-dark py-2 px-3 has-text-centered"><p class="is-size-7">Pendentes</p><p class="title is-4 has-text-info">{{ metrics.catalog.pending_review }}</p></div></div>
+      </div>
+
+      <div class="columns is-multiline">
+        <!-- Adicionar referência manual -->
+        <div class="column is-6">
+          <div class="notification is-dark p-3">
+            <h3 class="title is-6 mb-2">Adicionar Referência Manual</h3>
+            <form method="post" action="{{ url_for('platform_admin.catalog_add') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <div class="field is-grouped">
+                <p class="control is-expanded"><input class="input is-small" name="title" placeholder="Título da música" required></p>
+                <p class="control is-expanded"><input class="input is-small" name="artist" placeholder="Artista" required></p>
+              </div>
+              <div class="field is-grouped">
+                <p class="control is-expanded"><input class="input is-small" name="youtube_url" placeholder="Link ou ID do YouTube" required></p>
+                <p class="control">
+                  <span class="select is-small">
+                    <select name="genre">
+                      <option value="">Gênero</option>
+                      {% for g in genres %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}
+                    </select>
+                  </span>
+                </p>
+                <p class="control">
+                  <span class="select is-small">
+                    <select name="version_type">
+                      {% for k, lbl in version_types.items() %}<option value="{{ k }}">{{ lbl }}</option>{% endfor %}
+                    </select>
+                  </span>
+                </p>
+              </div>
+              <button type="submit" class="button is-success is-small">Adicionar ao Catálogo</button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Importar Playlist YouTube -->
+        <div class="column is-6">
+          <div class="notification is-dark p-3">
+            <h3 class="title is-6 mb-2">Importar Playlist do YouTube</h3>
+            <form method="post" action="{{ url_for('platform_admin.catalog_import_playlist') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <div class="field is-grouped">
+                <p class="control is-expanded"><input class="input is-small" name="playlist_url" placeholder="https://www.youtube.com/playlist?list=..." required></p>
+                <p class="control">
+                  <span class="select is-small">
+                    <select name="genre">
+                      <option value="">Gênero</option>
+                      {% for g in genres %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}
+                    </select>
+                  </span>
+                </p>
+              </div>
+              <button type="submit" class="button is-primary is-small">Importar Playlist</button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Importar CSV / JSON -->
+        <div class="column is-12">
+          <div class="notification is-dark p-3">
+            <h3 class="title is-6 mb-2">Importar Lista CSV ou JSON</h3>
+            <form method="post" action="{{ url_for('platform_admin.catalog_import_file') }}" enctype="multipart/form-data">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <div class="field is-grouped is-flex-wrap-wrap">
+                <p class="control">
+                  <span class="select is-small">
+                    <select name="format">
+                      <option value="csv">CSV (title,artist,genre,youtube_video_id)</option>
+                      <option value="json">JSON</option>
+                    </select>
+                  </span>
+                </p>
+                <p class="control"><input type="file" name="file" class="input is-small"></p>
+                <p class="control"><button type="submit" class="button is-link is-small">Importar Arquivo</button></p>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      {% if pending_songs %}
+      <h3 class="title is-6 mt-3 mb-2">Músicas Pendentes de Revisão ({{ pending_songs | length }})</h3>
+      <table class="table is-fullwidth is-narrow is-striped">
+        <thead><tr><th>Música</th><th>Artista</th><th>Ações</th></tr></thead>
+        <tbody>
+          {% for ps in pending_songs %}
+          <tr>
+            <td>{{ ps.title }}</td>
+            <td>{{ ps.artist }}</td>
+            <td>
+              <form method="post" action="{{ url_for('platform_admin.catalog_edit', song_id=ps.id) }}" style="display:inline;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="curation_status" value="approved">
+                <button type="submit" class="button is-small is-success is-light">Aprovar</button>
+              </form>
+              <form method="post" action="{{ url_for('platform_admin.catalog_edit', song_id=ps.id) }}" style="display:inline;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="curation_status" value="blocked">
+                <button type="submit" class="button is-small is-danger is-light">Bloquear</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+
+      {% if imports %}
+      <h3 class="title is-6 mt-4 mb-2">Histórico de Importações</h3>
+      <table class="table is-fullwidth is-narrow is-striped is-size-7">
+        <thead><tr><th>Tipo</th><th>Origem</th><th>Status</th><th>Encontradas</th><th>Importadas</th><th>Duplicadas</th><th>Indisponíveis</th><th>Ação</th></tr></thead>
+        <tbody>
+          {% for im in imports %}
+          <tr>
+            <td>{{ im.source_type }}</td>
+            <td style="max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ im.source_ref }}</td>
+            <td><span class="tag is-small">{{ im.status }}</span></td>
+            <td>{{ im.total_found }}</td>
+            <td>{{ im.imported_count }}</td>
+            <td>{{ im.duplicate_count }}</td>
+            <td>{{ im.unavailable_count + im.incompatible_count }}</td>
+            <td>
+              {% if im.can_resume %}
+              <form method="post" action="{{ url_for('platform_admin.catalog_import_playlist') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="import_id" value="{{ im.id }}">
+                <input type="hidden" name="playlist_url" value="{{ im.source_ref }}">
+                <button type="submit" class="button is-small is-warning is-light">Retomar</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
     </div>
 
     <div class="box p-4 mb-4">

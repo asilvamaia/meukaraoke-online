@@ -20,7 +20,7 @@ from pikaraoke.services.room_service import (
     build_room_snapshot,
     get_active_room,
 )
-from pikaraoke.services.youtube_service import mark_video_unembeddable
+from pikaraoke.services.youtube_service import mark_video_playback_failure
 
 ALLOWED_REACTIONS = frozenset({"👏", "❤️", "🔥", "⭐", "🎉", "🎤"})
 
@@ -247,24 +247,28 @@ def setup_socket_events(socketio: SocketIO) -> None:
         error_code = int(data.get("error_code") or 0)
         cfg = current_app.config["APP_CONFIG"]
 
+        failure_info: dict[str, Any] = {"alternatives": []}
         with session_scope() as db:
             room = get_active_room(db, info["room_code"])
             if room is None or room.id != room_id:
                 return
-            if video_id and error_code in (100, 101, 150):
-                mark_video_unembeddable(db, video_id)
+            if video_id:
+                failure_info = mark_video_playback_failure(db, video_id, error_code)
             result = finish_current_song(db, room, cfg, playback_id, reason=f"yt_error_{error_code}")
             snapshot = build_room_snapshot(db, room, None)
 
         if result:
+            alts = failure_info.get("alternatives") or []
+            msg = (
+                "Vídeo indisponível na TV. Existem outras versões desta música no catálogo — avançando a fila!"
+                if alts
+                else "Vídeo indisponível para reprodução incorporada no YouTube. Pulando para a próxima!"
+            )
             broadcast_to_room(
                 socketio,
                 room_id,
                 "room_notification",
-                {
-                    "message": "Vídeo indisponível para reprodução incorporada no YouTube. Pulando para a próxima!",
-                    "category": "warning",
-                },
+                {"message": msg, "category": "warning", "alternatives": alts},
             )
             broadcast_to_room(socketio, room_id, "room_snapshot", snapshot)
 

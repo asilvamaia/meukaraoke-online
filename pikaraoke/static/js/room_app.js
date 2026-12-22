@@ -5,6 +5,10 @@
   const socket = io();
   let snapshot = cfg.initialSnapshot || {};
   let favoriteSet = new Set(snapshot.favorites || []);
+  let activeGenre = "";
+  let searchAbortCtrl = null;
+  let searchDebounceTimer = null;
+  let lastQuery = "";
 
   function fmtTime(sec) {
     if (!sec || isNaN(sec) || sec < 0) return "00:00";
@@ -50,24 +54,36 @@
     }
     songs.forEach((song) => {
       const li = document.createElement("li");
-      const isFav = favoriteSet.has(song.video_id);
+      const versions = Array.isArray(song.versions) && song.versions.length ? song.versions : null;
+      const defaultVid = song.video_id || (versions ? versions[0].video_id : "");
+      const isFav = favoriteSet.has(defaultVid);
       const durBadge = song.duration_formatted
         ? `<span class="sr-duration">${window.mkoEscape(song.duration_formatted)}</span>`
         : "";
+      let versionPickerHtml = "";
+      if (versions && versions.length > 1) {
+        const opts = versions.map((v) =>
+          `<option value="${window.mkoEscape(v.video_id)}">${window.mkoEscape(v.version_label)}${v.duration_formatted ? " (" + window.mkoEscape(v.duration_formatted) + ")" : ""}</option>`
+        ).join("");
+        versionPickerHtml = `<div class="select is-small mt-1"><select class="js-version-select">${opts}</select></div>`;
+      } else if (song.version_label) {
+        versionPickerHtml = `<span class="tag is-dark is-small mt-1">${window.mkoEscape(song.version_label)}</span>`;
+      }
       li.innerHTML = `
         <div class="sr-thumb-wrap">
           <img src="${window.mkoEscape(song.thumbnail_url)}" alt="" loading="lazy">
           ${durBadge}
         </div>
         <div class="sr-meta">
-          <div class="has-text-weight-bold is-size-6 mb-1">${window.mkoEscape(song.title)}</div>
-          <div class="is-size-7 has-text-grey-light">${window.mkoEscape(song.channel_title || song.artist || "YouTube")}</div>
+          <div class="has-text-weight-bold is-size-6 mb-1">${window.mkoEscape(song.display_title || song.title)}</div>
+          <div class="is-size-7 has-text-grey-light">${window.mkoEscape(song.artist || song.channel_title || "YouTube")}</div>
+          ${versionPickerHtml}
         </div>
         <div class="sr-actions">
-          <button type="button" class="button is-dark is-small js-fav-btn" data-vid="${window.mkoEscape(song.video_id)}" title="Favoritar">
+          <button type="button" class="button is-dark is-small js-fav-btn" data-vid="${window.mkoEscape(defaultVid)}" title="Favoritar">
             <span class="icon ${isFav ? "has-text-warning" : ""}"><i class="ph ph-star"></i></span>
           </button>
-          <button type="button" class="button is-success has-text-weight-bold js-enqueue-btn" data-vid="${window.mkoEscape(song.video_id)}">
+          <button type="button" class="button is-success has-text-weight-bold js-enqueue-btn" data-vid="${window.mkoEscape(defaultVid)}">
             <span class="icon"><i class="ph ph-plus-circle"></i></span>
             <span>Adicionar à fila</span>
           </button>
@@ -77,22 +93,64 @@
     });
   }
 
-  async function runSearch(query, genre) {
+  async function runSearch(query, genre, sourceMode) {
+    if (searchAbortCtrl) searchAbortCtrl.abort();
+    searchAbortCtrl = new AbortController();
+
     const loader = document.getElementById("search-loading");
     const warnEl = document.getElementById("search-quota-warning");
     const heading = document.getElementById("search-results-heading");
+    const srcBadge = document.getElementById("search-source-badge");
+    const ytFallback = document.getElementById("youtube-fallback-bar");
+
+    lastQuery = query || "";
     loader.style.display = "inline-flex";
     const nonKaraoke = document.getElementById("chk-non-karaoke").checked;
-    const params = new URLSearchParams({ q: query || "", non_karaoke: String(nonKaraoke) });
-    if (genre) params.set("genre", genre);
-    const { data } = await apiFetch("/search?" + params.toString());
+    const lang = (document.getElementById("filter-language") || {}).value || "";
+    const vtype = (document.getElementById("filter-version") || {}).value || "";
+    const params = new URLSearchParams({
+      q: lastQuery,
+      non_karaoke: String(nonKaraoke),
+      source: sourceMode || "catalog",
+    });
+    if (genre !== undefined) activeGenre = genre;
+    if (activeGenre) params.set("genre", activeGenre);
+    if (lang) params.set("language", lang);
+    if (vtype) params.set("version_type", vtype);
+
+    let data;
+    try {
+      const resp = await fetch(apiBase + "/search?" + params.toString(), {
+        headers: { "X-CSRF-Token": cfg.csrfToken },
+        signal: searchAbortCtrl.signal,
+      });
+      data = await resp.json();
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+      loader.style.display = "none";
+      window.mkoToast("Erro ao pesquisar.", "danger");
+      return;
+    }
     loader.style.display = "none";
 
     if (!data.ok) {
       window.mkoToast(data.error || "Erro ao pesquisar.", "danger");
       return;
     }
-    heading.textContent = query ? `Resultados para "${query}"` : "Músicas Populares";
+    heading.textContent = lastQuery ? `Resultados para "${lastQuery}"` : "Catálogo de Karaokê";
+    if (srcBadge) {
+      srcBadge.style.display = "inline-flex";
+      if (data.source === "catalog") {
+        srcBadge.textContent = `Catálogo Local (${data.elapsed_ms || 0}ms)`;
+        srcBadge.className = "tag is-success is-light is-small";
+      } else if (data.source === "direct_link") {
+        srcBadge.textContent = "Link Direto YouTube";
+        srcBadge.className = "tag is-info is-light is-small";
+      } else {
+        srcBadge.textContent = "YouTube API";
+        srcBadge.className = "tag is-danger is-light is-small";
+      }
+    }
     if (data.quota_warning) {
       warnEl.textContent = data.quota_warning;
       warnEl.style.display = "block";
@@ -100,6 +158,9 @@
       warnEl.style.display = "none";
     }
     renderSongList(document.getElementById("search-results-list"), data.results || []);
+    if (ytFallback) {
+      ytFallback.style.display = (data.can_search_youtube && lastQuery.length >= 2) ? "block" : "none";
+    }
   }
 
   async function loadPopular() {
@@ -262,14 +323,46 @@
 
   document.getElementById("search-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    runSearch(document.getElementById("search-input").value.trim());
+    runSearch(document.getElementById("search-input").value.trim(), activeGenre, "catalog");
   });
+
+  // Debounced local-first search (never fires YouTube API per keystroke!)
+  document.getElementById("search-input").addEventListener("input", (e) => {
+    clearTimeout(searchDebounceTimer);
+    const val = e.target.value.trim();
+    searchDebounceTimer = setTimeout(() => {
+      runSearch(val, activeGenre, "catalog");
+    }, 280);
+  });
+
+  ["filter-language", "filter-version"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("change", () => runSearch(document.getElementById("search-input").value.trim(), activeGenre, "catalog"));
+  });
+
+  const btnSearchYt = document.getElementById("btn-search-youtube");
+  if (btnSearchYt) {
+    btnSearchYt.addEventListener("click", () => {
+      runSearch(document.getElementById("search-input").value.trim(), activeGenre, "youtube");
+    });
+  }
 
   document.querySelectorAll(".genre-chip").forEach((chip) => {
     chip.addEventListener("click", () => {
-      document.getElementById("search-input").value = chip.dataset.query;
-      runSearch(chip.dataset.query, chip.dataset.genre);
+      document.querySelectorAll(".genre-chip").forEach((c) => c.classList.replace("is-primary", "is-dark"));
+      chip.classList.replace("is-dark", "is-primary");
+      runSearch(document.getElementById("search-input").value.trim(), chip.dataset.genre || "", "catalog");
     });
+  });
+
+  // Update enqueue/fav button video_id when user switches version dropdown
+  document.addEventListener("change", (e) => {
+    const sel = e.target.closest(".js-version-select");
+    if (!sel) return;
+    const li = sel.closest("li");
+    if (!li) return;
+    const newVid = sel.value;
+    li.querySelectorAll(".js-enqueue-btn, .js-fav-btn").forEach((b) => { b.dataset.vid = newVid; });
   });
 
   // Delegate enqueue & favorite clicks

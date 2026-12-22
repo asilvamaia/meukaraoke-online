@@ -52,14 +52,19 @@ from pikaraoke.services.room_service import (
     touch_room,
     transfer_host_role,
 )
+from pikaraoke.services.catalog_service import (
+    VERSION_TYPE_LABELS,
+    get_alternative_versions,
+    search_catalog,
+)
 from pikaraoke.services.youtube_service import (
     GENRE_SUGGESTIONS,
-    get_popular_songs,
-    import_playlist_references,
+    YouTubeService,
+    get_quota_status,
     resolve_video_reference,
-    search_songs,
     serialize_song,
 )
+from pikaraoke.security import extract_youtube_video_id
 
 bp = Blueprint("room_api", __name__, url_prefix="/api/rooms/<code>")
 
@@ -119,7 +124,7 @@ def get_snapshot(code: str):
 @bp.route("/search", methods=["GET"])
 def api_search(code: str):
     limiter = current_app.config["RATE_LIMITER"]
-    if not limiter.allow(f"search:{get_client_ip()}", limit=30, window_seconds=60):
+    if not limiter.allow(f"search:{get_client_ip()}", limit=45, window_seconds=60):
         return jsonify({"ok": False, "error": "Muitas buscas seguidas. Aguarde um pouco."}), 429
 
     cfg = current_app.config["APP_CONFIG"]
@@ -127,23 +132,71 @@ def api_search(code: str):
         room, _p, _s, err = _require_participant(db, code)
         if err:
             return err
-        q = request.args.get("q", "")
+        q = request.args.get("q", "").strip()
+        source_mode = request.args.get("source", "catalog").strip().lower()
         include_non_karaoke = request.args.get("non_karaoke", "false").lower() == "true"
         genre = sanitize_text(request.args.get("genre", ""), 40) or None
+        language = sanitize_text(request.args.get("language", ""), 16) or None
+        version_type = sanitize_text(request.args.get("version_type", ""), 32) or None
         try:
             page = max(1, int(request.args.get("page", 1)))
         except ValueError:
             page = 1
-        data = search_songs(
+
+        # 1. Direct YouTube URL / video ID -> never consumes search.list quota!
+        direct_vid = extract_youtube_video_id(q)
+        if direct_vid:
+            ref = resolve_video_reference(db, direct_vid, cfg)
+            item = serialize_song(ref) if ref else None
+            return jsonify(
+                {
+                    "ok": True,
+                    "results": [item] if item else [],
+                    "source": "direct_link",
+                    "can_search_youtube": False,
+                    "quota_warning": None,
+                    "api_configured": bool(cfg.youtube_api_key),
+                }
+            )
+
+        # 2. Explicit external YouTube search (triggered when user clicks "Pesquisar no YouTube")
+        if source_mode == "youtube":
+            yt_res = YouTubeService(cfg).search_external(
+                db, q, include_non_karaoke=include_non_karaoke, genre=genre, max_results=12
+            )
+            return jsonify(
+                {
+                    "ok": True,
+                    **yt_res,
+                    "can_search_youtube": False,
+                    "api_configured": bool(cfg.youtube_api_key),
+                }
+            )
+
+        # 3. Local-first intelligent PostgreSQL/SQLite catalog search
+        cat_res = search_catalog(
             db,
-            q,
-            cfg,
-            include_non_karaoke=include_non_karaoke,
-            page=page,
-            per_page=10,
+            query=q,
             genre=genre,
+            language=language,
+            version_type=version_type,
+            page=page,
+            per_page=12,
         )
-        return jsonify({"ok": True, **data})
+        q_status = get_quota_status(db, cfg)
+        return jsonify(
+            {
+                "ok": True,
+                **cat_res,
+                "can_search_youtube": bool(q and not q_status["search_quota_exhausted"]),
+                "api_configured": bool(cfg.youtube_api_key),
+                "quota_warning": (
+                    "Cota diária de pesquisa externa no YouTube atingida; usando catálogo local."
+                    if q_status["search_quota_exhausted"] and cfg.youtube_api_key
+                    else None
+                ),
+            }
+        )
 
 
 @bp.route("/popular", methods=["GET"])
@@ -152,11 +205,13 @@ def api_popular(code: str):
         room, _p, _s, err = _require_participant(db, code)
         if err:
             return err
+        cat_res = search_catalog(db, query="", page=1, per_page=12, record_metrics=False)
         return jsonify(
             {
                 "ok": True,
-                "popular": get_popular_songs(db, limit=12),
+                "popular": cat_res["results"],
                 "genres": GENRE_SUGGESTIONS,
+                "version_types": VERSION_TYPE_LABELS,
             }
         )
 
@@ -165,13 +220,27 @@ def api_popular(code: str):
 def api_playlist_import(code: str):
     cfg = current_app.config["APP_CONFIG"]
     with session_scope() as db:
-        room, _p, _s, err = _require_participant(db, code, require_csrf=True)
+        room, _p, _s, err = _require_participant(
+            db, code, require_role=("host", "kj"), require_csrf=True
+        )
         if err:
             return err
         body = request.get_json(silent=True) or {}
         url = str(body.get("playlist_url", "")).strip()
-        ok, msg, songs = import_playlist_references(db, url, cfg)
-        return jsonify({"ok": ok, "message": msg, "results": songs}), (200 if ok else 400)
+        imp = YouTubeService(cfg).import_playlist(db, url, max_pages=1)
+        ok = imp.status in ("completed", "paused")
+        return (
+            jsonify(
+                {
+                    "ok": ok,
+                    "message": f"{imp.imported_count} músicas importadas para o catálogo.",
+                    "import_id": imp.id,
+                    "imported": imp.imported_count,
+                    "duplicates": imp.duplicate_count,
+                }
+            ),
+            200 if ok else 400,
+        )
 
 
 @bp.route("/queue", methods=["POST"])
@@ -184,15 +253,25 @@ def api_enqueue(code: str):
         assert room is not None and participant is not None
         body = request.get_json(silent=True) or {}
         raw_video = str(body.get("video_id") or body.get("url") or "").strip()
-        ref = resolve_video_reference(db, raw_video, cfg)
-        if ref is None:
-            return jsonify({"ok": False, "error": "Vídeo do YouTube inválido."}), 400
-        if not ref.is_embeddable:
+        vid = extract_youtube_video_id(raw_video)
+        if not vid:
+            return jsonify({"ok": False, "error": "Vídeo ou link do YouTube inválido."}), 400
+
+        # Validate reference freshness (24h window) before enqueueing
+        yt_svc = YouTubeService(cfg)
+        ref = resolve_video_reference(db, vid, cfg)
+        val = yt_svc.validate_for_enqueue(db, vid)
+        if ref is None or not ref.is_embeddable or (val["version"] is not None and not val["ok"]):
+            alts = val.get("alternatives") or (
+                get_alternative_versions(db, val["version"].song_id, vid) if val.get("version") else []
+            )
             return (
                 jsonify(
                     {
                         "ok": False,
-                        "error": "Este vídeo não permite reprodução incorporada pelo YouTube.",
+                        "error": "Esta versão do vídeo está indisponível para reprodução incorporada.",
+                        "alternatives": alts,
+                        "offer_youtube_search": len(alts) == 0,
                     }
                 ),
                 400,
@@ -210,6 +289,9 @@ def api_enqueue(code: str):
         )
         if not ok:
             return jsonify({"ok": False, "error": msg}), 400
+        if item is not None and val.get("version") is not None:
+            item.song_version_id = val["version"].id
+            val["version"].play_count += 1
         _emit_snapshot(db, room)
         socketio = current_app.config.get("SOCKETIO")
         if socketio:
