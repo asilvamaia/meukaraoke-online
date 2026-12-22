@@ -24,10 +24,11 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;500;700;900&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=DM+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="{{ url_for('static', filename='bulma.min.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='phosphor/regular/style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='custom.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='brand-theme.css') }}">
   <style>
     html, body {
       touch-action: manipulation;
@@ -102,8 +103,15 @@
       var html = document.documentElement;
       var next = html.getAttribute("data-theme") === "light" ? "dark" : "light";
       html.setAttribute("data-theme", next);
+      var meta = document.getElementById("meta-theme-color");
+      if (meta) meta.setAttribute("content", next === "light" ? "#fffaf5" : "#140d21");
       try { localStorage.setItem("meukaraoke-online-theme", next); } catch (e) {}
     };
+    (function () {
+      var t = document.documentElement.getAttribute("data-theme");
+      var meta = document.getElementById("meta-theme-color");
+      if (meta) meta.setAttribute("content", t === "light" ? "#fffaf5" : "#140d21");
+    })();
     // Global click delegation for theme toggle and modal dismissal (no inline onclick needed)
     document.addEventListener("click", function (e) {
       if (e.target.closest(".js-toggle-theme")) {
