@@ -35,7 +35,10 @@
     background: var(--bulma-scheme-main);
     border-top: 1px solid var(--bulma-border);
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .mko-nav-btn.is-host-tab {
+    color: var(--bulma-warning);
   }
   .mko-nav-btn {
     background: transparent;
@@ -269,8 +272,7 @@
         <span id="stage-duration">00:00</span>
       </div>
 
-      {% if snapshot.me.role in ('host', 'kj') %}
-      <div class="buttons is-centered mt-3">
+      <div id="stage-host-controls" class="buttons is-centered mt-3" style="display: none;">
         <button type="button" class="button is-dark js-playback-btn" data-action="restart" title="Reiniciar">
           <span class="icon"><i class="ph ph-arrow-counter-clockwise"></i></span>
         </button>
@@ -283,7 +285,12 @@
           <span>Pular</span>
         </button>
       </div>
-      {% endif %}
+      <div id="stage-owner-skip-wrap" class="has-text-centered mt-3" style="display: none;">
+        <button type="button" class="button is-warning is-light js-playback-btn" data-action="skip">
+          <span class="icon"><i class="ph ph-skip-forward"></i></span>
+          <span>Pular minha música para a próxima</span>
+        </button>
+      </div>
     </div>
 
     <!-- Live Reactions -->
@@ -330,6 +337,62 @@
       <ul id="favorites-list" class="search_result_items"></ul>
     </div>
   </section>
+
+  <!-- TAB 6: ANFITRIÃO (Aba diferenciada no celular) -->
+  <section id="tab-host" class="mko-tab-pane">
+    <div id="host-claim-box" class="box p-4" style="display: none;">
+      <div class="has-text-centered mb-4">
+        <span class="icon is-large has-text-warning" style="font-size: 2.2rem;"><i class="ph ph-crown"></i></span>
+        <h2 class="title is-5 mt-2 mb-1">Assumir controle de Anfitrião</h2>
+        <p class="is-size-7 has-text-grey-light">
+          Abriu a festa na TV? Digite abaixo o <strong>Código de Anfitrião</strong> exibido na criação da sala para controlar tudo por este celular sem interromper a TV.
+        </p>
+      </div>
+      <form id="host-claim-form">
+        <div class="field has-addons">
+          <div class="control is-expanded">
+            <input id="input-host-code" class="input mko-code-badge has-text-centered" type="text" placeholder="EX: A4K9-M2X7" style="text-transform: uppercase;" required>
+          </div>
+          <div class="control">
+            <button type="submit" id="btn-claim-host" class="button is-warning has-text-weight-bold">Assumir</button>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <div id="host-controls-box" class="box p-4" style="display: none;">
+      <div class="is-flex is-justify-content-space-between is-align-items-center mb-3">
+        <h2 class="title is-5 mb-0"><i class="ph ph-crown mr-1 has-text-warning"></i> Controle do Anfitrião</h2>
+        <span class="tag is-warning is-light">Ativo</span>
+      </div>
+      <div class="buttons is-centered mb-4">
+        <button type="button" class="button is-dark js-playback-btn" data-action="restart">
+          <span class="icon"><i class="ph ph-arrow-counter-clockwise"></i></span><span>Reiniciar</span>
+        </button>
+        <button type="button" class="button is-primary js-playback-btn" data-action="pause">
+          <span class="icon"><i class="ph ph-play-pause"></i></span><span>Pausar/Retomar</span>
+        </button>
+        <button type="button" class="button is-warning js-playback-btn" data-action="skip">
+          <span class="icon"><i class="ph ph-skip-forward"></i></span><span>Pular</span>
+        </button>
+      </div>
+      <div class="field mb-4">
+        <label class="label is-size-7">Volume da TV (<span id="host-vol-label">85%</span>)</label>
+        <input id="host-vol-slider" type="range" min="0" max="100" value="85" style="width: 100%;">
+      </div>
+      <div class="buttons is-centered">
+        <button type="button" id="btn-host-clear-queue" class="button is-danger is-light is-small">
+          <span class="icon"><i class="ph ph-trash"></i></span><span>Limpar fila</span>
+        </button>
+        <a href="{{ url_for('rooms.host_panel', code=room_code) }}" class="button is-warning is-small has-text-weight-bold">
+          <span class="icon"><i class="ph ph-sliders"></i></span><span>Painel Completo</span>
+        </a>
+        <a href="{{ url_for('rooms.tv_view', code=room_code) }}" target="_blank" class="button is-info is-small">
+          <span class="icon"><i class="ph ph-television"></i></span><span>Abrir TV</span>
+        </a>
+      </div>
+    </div>
+  </section>
 </main>
 
 <!-- Persistent Mini-Player -->
@@ -360,6 +423,9 @@
   </button>
   <button type="button" class="mko-nav-btn" data-tab="favorites">
     <i class="ph ph-star"></i><span>Favoritas</span>
+  </button>
+  <button type="button" class="mko-nav-btn is-host-tab" data-tab="host">
+    <i class="ph ph-crown"></i><span>Anfitrião</span>
   </button>
 </nav>
 
@@ -392,15 +458,23 @@
 
     {% if recovery_token %}
     <div class="notification is-warning is-light is-size-7 has-text-left mb-3">
-      <strong>Guarde seu código de recuperação de anfitrião:</strong><br>
-      <code style="word-break: break-all;">{{ recovery_token }}</code>
-      <p class="mt-1">Use-o caso troque de celular e precise recuperar o controle da festa.</p>
+      <strong>👑 Código de Anfitrião (para controlar pelo celular):</strong><br>
+      <span class="tag is-warning is-medium mko-code-badge mt-1">{{ recovery_token }}</span>
+      <p class="mt-1">Se você abriu a festa na TV, leia o QR Code no celular, abra a aba <strong>Anfitrião</strong> e digite este código.</p>
     </div>
     {% endif %}
 
-    <button type="button" class="button is-success is-fullwidth" data-close-modal="share-modal">
-      Começar a escolher músicas
-    </button>
+    <div class="buttons is-centered">
+      {% if snapshot.me.role == 'host' %}
+      <a href="{{ url_for('rooms.tv_view', code=room_code) }}" class="button is-info is-fullwidth mb-2 has-text-weight-bold">
+        <span class="icon"><i class="ph ph-television"></i></span>
+        <span>Abrir Tela da TV agora</span>
+      </a>
+      {% endif %}
+      <button type="button" class="button is-success is-fullwidth" data-close-modal="share-modal">
+        Começar a escolher músicas
+      </button>
+    </div>
   </div>
 </div>
 {% endblock %}

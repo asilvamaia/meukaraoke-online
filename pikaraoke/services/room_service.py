@@ -83,7 +83,8 @@ def create_room(
 
     now = utcnow()
     code = _unique_room_code(db)
-    admin_recovery_token = generate_token(24)
+    raw_rec = generate_pairing_pin(8)
+    admin_recovery_token = f"{raw_rec[:4]}-{raw_rec[4:]}"
     pairing_pin = generate_pairing_pin(6)
 
     room = Room(
@@ -316,8 +317,16 @@ def recover_host_access(
     recovery_token: str,
     participant: Participant,
 ) -> bool:
-    """Restore host role to a participant presenting the room's recovery token."""
-    if not verify_token_hash(recovery_token.strip(), room.admin_token_hash):
+    """Restore host role to a participant presenting the room's recovery code/token."""
+    raw = recovery_token.strip()
+    clean = sanitize_room_code(raw)
+    formatted = f"{clean[:4]}-{clean[4:]}" if len(clean) == 8 else raw
+    matched = (
+        verify_token_hash(raw, room.admin_token_hash)
+        or verify_token_hash(raw.upper(), room.admin_token_hash)
+        or verify_token_hash(formatted, room.admin_token_hash)
+    )
+    if not matched:
         return False
     if room.host_participant_id and room.host_participant_id != participant.id:
         old_host = db.get(Participant, room.host_participant_id)
@@ -638,6 +647,26 @@ def build_room_snapshot(
 
     up_next = queue_payload[0] if queue_payload else None
 
+    current_singer_participant_id = None
+    if state and state.is_playing and state.current_queue_item_id:
+        cur_q = db.get(QueueItem, state.current_queue_item_id)
+        if cur_q and cur_q.room_id == room.id:
+            current_singer_participant_id = cur_q.singer_participant_id
+
+    can_skip_current = bool(
+        state
+        and state.is_playing
+        and state.video_id
+        and participant is not None
+        and (
+            participant.role in ("host", "kj")
+            or (
+                current_singer_participant_id is not None
+                and current_singer_participant_id == participant.id
+            )
+        )
+    )
+
     return {
         "room": {
             "id": room.id,
@@ -654,6 +683,7 @@ def build_room_snapshot(
             "video_id": state.video_id if state else None,
             "title": state.title if state else None,
             "singer_name": state.singer_name if state else None,
+            "singer_participant_id": current_singer_participant_id,
             "duet_partner_name": state.duet_partner_name if state else None,
             "duration_seconds": state.duration_seconds if state else None,
             "position_seconds": state.position_seconds if state else 0.0,
@@ -664,6 +694,7 @@ def build_room_snapshot(
             "vote_count": vote_count,
             "vote_avg": vote_avg,
             "my_vote": my_vote,
+            "can_skip_current": can_skip_current,
             "up_next": up_next,
         },
         "queue": queue_payload,

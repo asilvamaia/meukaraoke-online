@@ -329,9 +329,16 @@
     <div class="modal-content box p-6 has-text-centered" style="max-width: 520px;">
       <img src="{{ url_for('public.logo_image') }}" alt="Meu Karaokê Online" style="max-width: 200px;" class="mb-3">
       <h2 class="title is-4 mb-2">Ativar Som e Reprodução na TV</h2>
-      <p class="has-text-grey-light mb-5">
+      <p class="has-text-grey-light mb-4">
         Os navegadores exigem um clique inicial para liberar o áudio e o player do YouTube automaticamente.
       </p>
+      {% if host_claim_code %}
+      <div class="notification is-warning is-light has-text-left is-size-7 mb-4">
+        <strong>👑 Controlar como Anfitrião pelo celular:</strong><br>
+        Leia o QR Code no celular, abra a aba <strong>Anfitrião</strong> e digite o código:
+        <span class="tag is-warning is-medium has-text-weight-bold ml-1" style="font-family: monospace; letter-spacing: 0.12em;">{{ host_claim_code }}</span>
+      </div>
+      {% endif %}
       <button id="btn-activate-tv" class="button is-success is-large is-fullwidth has-text-weight-bold">
         <span class="icon"><i class="ph ph-play-circle"></i></span>
         <span>Iniciar Tela da TV</span>

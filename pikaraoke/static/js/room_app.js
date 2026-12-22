@@ -245,6 +245,34 @@
       document.getElementById("stage-singer-name").textContent = "Escolha uma música na aba Buscar!";
     }
 
+    // Stage controls: full controls for host/kj; "Pular minha música" for current song owner
+    const isManager = me.role === "host" || me.role === "kj";
+    const isSongOwner = Boolean(
+      np.is_playing &&
+      np.singer_participant_id &&
+      me.id &&
+      np.singer_participant_id === me.id
+    );
+    const stageHostControls = document.getElementById("stage-host-controls");
+    const stageOwnerSkip = document.getElementById("stage-owner-skip-wrap");
+    if (stageHostControls) stageHostControls.style.display = isManager ? "flex" : "none";
+    if (stageOwnerSkip) {
+      stageOwnerSkip.style.display = (!isManager && (np.can_skip_current || isSongOwner)) ? "block" : "none";
+    }
+
+    // Host dedicated mobile tab state
+    const hostClaimBox = document.getElementById("host-claim-box");
+    const hostControlsBox = document.getElementById("host-controls-box");
+    if (hostClaimBox) hostClaimBox.style.display = isManager ? "none" : "block";
+    if (hostControlsBox) hostControlsBox.style.display = isManager ? "block" : "none";
+    const volSlider = document.getElementById("host-vol-slider");
+    const volLabel = document.getElementById("host-vol-label");
+    if (volSlider && volLabel && typeof np.volume === "number") {
+      const pct = Math.round(np.volume * 100);
+      volSlider.value = pct;
+      volLabel.textContent = pct + "%";
+    }
+
     // Progress
     const pos = np.position_seconds || 0;
     const dur = np.duration_seconds || 0;
@@ -400,6 +428,52 @@
       } else {
         window.mkoToast(data.error || "Não foi possível alterar o apelido.", "danger");
       }
+    });
+  }
+
+  const hostClaimForm = document.getElementById("host-claim-form");
+  if (hostClaimForm) {
+    hostClaimForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("input-host-code");
+      const codeVal = (input.value || "").trim();
+      if (!codeVal) return;
+      const btn = document.getElementById("btn-claim-host");
+      btn.classList.add("is-loading");
+      const { data } = await apiFetch("/recover-host", {
+        method: "POST",
+        body: { recovery_token: codeVal },
+      });
+      btn.classList.remove("is-loading");
+      if (data.ok) {
+        input.value = "";
+        window.mkoToast(data.message || "Você agora é o Anfitrião!", "success");
+        if (data.snapshot) {
+          snapshot = data.snapshot;
+          renderSnapshot();
+        }
+      } else {
+        window.mkoToast(data.error || "Código de anfitrião inválido.", "danger");
+      }
+    });
+  }
+
+  const hostVolSlider = document.getElementById("host-vol-slider");
+  if (hostVolSlider) {
+    hostVolSlider.addEventListener("change", async (e) => {
+      const v = parseInt(e.target.value, 10);
+      const lbl = document.getElementById("host-vol-label");
+      if (lbl) lbl.textContent = v + "%";
+      await apiFetch("/playback/volume", { method: "POST", body: { volume: v / 100 } });
+    });
+  }
+
+  const btnHostClearQueue = document.getElementById("btn-host-clear-queue");
+  if (btnHostClearQueue) {
+    btnHostClearQueue.addEventListener("click", async () => {
+      if (!confirm("Limpar todas as músicas da fila?")) return;
+      const { data } = await apiFetch("/queue/clear", { method: "POST", body: {} });
+      window.mkoToast(data.ok ? "Fila limpa!" : (data.error || "Erro"), data.ok ? "info" : "danger");
     });
   }
 

@@ -162,3 +162,46 @@ def test_participant_nickname_edit_and_stalled_playback_watchdog(app):
 
     snap = host.get(f"/api/rooms/{code}/snapshot").get_json()["snapshot"]
     assert snap["now_playing"]["is_playing"] is False
+
+
+def test_only_song_owner_or_host_can_skip_and_mobile_host_claim(app):
+    from pikaraoke.services.youtube_service import upsert_song_reference
+
+    with session_scope() as db:
+        upsert_song_reference(db, "ownVid00001", "Musica do Joao", duration_seconds=200)
+        upsert_song_reference(db, "ownVid00002", "Musica da Maria", duration_seconds=200)
+
+    tv_creator = app.test_client()
+    r = tv_creator.post("/criar", json={"room_name": "Sala TV", "host_nickname": "TV"}).get_json()
+    code, host_code = r["room_code"], r["admin_recovery_token"]
+
+    guest1 = app.test_client()
+    g1 = guest1.post("/entrar", json={"room_code": code, "nickname": "Joao"}).get_json()
+    csrf1 = g1["csrf_token"]
+
+    guest2 = app.test_client()
+    g2 = guest2.post("/entrar", json={"room_code": code, "nickname": "Maria"}).get_json()
+    csrf2 = g2["csrf_token"]
+
+    # Joao queues song 1 (auto-starts), Maria queues song 2
+    assert guest1.post(f"/api/rooms/{code}/queue", json={"video_id": "ownVid00001"}, headers={"X-CSRF-Token": csrf1}).status_code == 201
+    assert guest2.post(f"/api/rooms/{code}/queue", json={"video_id": "ownVid00002"}, headers={"X-CSRF-Token": csrf2}).status_code == 201
+
+    # Maria CANNOT skip Joao's song -> 403
+    assert guest2.post(f"/api/rooms/{code}/playback/skip", json={}, headers={"X-CSRF-Token": csrf2}).status_code == 403
+
+    # Joao CAN skip his own playing song -> 200 and advances to Maria's song!
+    snap1 = guest1.get(f"/api/rooms/{code}/snapshot").get_json()["snapshot"]
+    assert snap1["now_playing"]["can_skip_current"] is True
+    assert guest1.post(f"/api/rooms/{code}/playback/skip", json={}, headers={"X-CSRF-Token": csrf1}).status_code == 200
+    snap_after = guest2.get(f"/api/rooms/{code}/snapshot").get_json()["snapshot"]
+    assert snap_after["now_playing"]["video_id"] == "ownVid00002"
+
+    # Guest2 claims Host role on mobile using lowercase code without hyphen
+    claim = guest2.post(
+        f"/api/rooms/{code}/recover-host",
+        json={"recovery_token": host_code.replace("-", "").lower()},
+        headers={"X-CSRF-Token": csrf2},
+    )
+    assert claim.status_code == 200
+    assert claim.get_json()["snapshot"]["me"]["role"] == "host"

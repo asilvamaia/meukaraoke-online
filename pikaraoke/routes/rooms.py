@@ -105,8 +105,6 @@ def room_view(code: str):
             is_new_party=request.args.get("nova") == "1",
         )
     )
-    if recovery_token:
-        clear_secure_cookie(resp, f"mko_rec_{room.code}")
     return resp
 
 
@@ -155,6 +153,7 @@ def tv_view(code: str):
 
     base_url = cfg.public_base_url or request.url_root.rstrip("/")
     bg_videos = _list_bg_videos()
+    host_claim_code = request.cookies.get(f"mko_rec_{room_code}")
     resp = current_app.make_response(
         render_template(
             "tv.html",
@@ -164,6 +163,7 @@ def tv_view(code: str):
             join_url=f"{base_url}/festa/{room_code}",
             snapshot=snapshot,
             bg_videos=bg_videos,
+            host_claim_code=host_claim_code,
         )
     )
     if auto_paired_token:

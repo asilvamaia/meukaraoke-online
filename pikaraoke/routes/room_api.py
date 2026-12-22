@@ -405,18 +405,46 @@ def api_clear_queue(code: str):
 
 @bp.route("/playback/<action>", methods=["POST"])
 def api_playback_action(code: str, action: str):
+    from pikaraoke.models import QueueItem
+
     cfg = current_app.config["APP_CONFIG"]
     with session_scope() as db:
-        room, _p, _s, err = _require_participant(
-            db, code, require_role=("host", "kj"), require_csrf=True
+        # Allow any authenticated participant to reach 'skip' so we can check if they own the current song
+        req_roles = None if action == "skip" else ("host", "kj")
+        room, participant, _s, err = _require_participant(
+            db, code, require_role=req_roles, require_csrf=True
         )
         if err:
             return err
-        assert room is not None
+        assert room is not None and participant is not None
         state = db.get(PlaybackState, room.id)
         if state is None:
             return jsonify({"ok": False, "error": "Estado de reprodução indisponível."}), 500
         socketio = current_app.config.get("SOCKETIO")
+
+        if action == "skip":
+            if participant.role not in ("host", "kj"):
+                is_owner = False
+                if state.is_playing and state.current_queue_item_id:
+                    cur_q = db.get(QueueItem, state.current_queue_item_id)
+                    if cur_q and cur_q.room_id == room.id and cur_q.singer_participant_id == participant.id:
+                        is_owner = True
+                if not is_owner:
+                    return (
+                        jsonify(
+                            {
+                                "ok": False,
+                                "error": "Apenas o anfitrião ou quem escolheu esta música pode pular.",
+                            }
+                        ),
+                        403,
+                    )
+            if state.is_playing and state.playback_id:
+                finish_current_song(db, room, cfg, state.playback_id, reason="skip")
+            else:
+                start_next_song(db, room, cfg)
+            _emit_snapshot(db, room)
+            return jsonify({"ok": True})
 
         if action == "pause":
             if not (state.is_playing and state.video_id):
@@ -443,14 +471,6 @@ def api_playback_action(code: str, action: str):
             touch_room(room, cfg)
             if socketio:
                 broadcast_to_room(socketio, room.id, "playback_command", {"command": "restart"})
-            _emit_snapshot(db, room)
-            return jsonify({"ok": True})
-
-        if action == "skip":
-            if state.is_playing and state.playback_id:
-                finish_current_song(db, room, cfg, state.playback_id, reason="skip")
-            else:
-                start_next_song(db, room, cfg)
             _emit_snapshot(db, room)
             return jsonify({"ok": True})
 
@@ -837,9 +857,15 @@ def api_recover_host(code: str):
         body = request.get_json(silent=True) or {}
         token = str(body.get("recovery_token", "")).strip()
         if not recover_host_access(db, room, token, participant):
-            return jsonify({"ok": False, "error": "Token de recuperação inválido."}), 403
+            return jsonify({"ok": False, "error": "Código de anfitrião inválido."}), 403
         _emit_snapshot(db, room)
-        return jsonify({"ok": True, "message": "Acesso de anfitrião restaurado!"})
+        return jsonify(
+            {
+                "ok": True,
+                "message": "Você agora é o Anfitrião desta festa!",
+                "snapshot": build_room_snapshot(db, room, participant),
+            }
+        )
 
 
 @bp.route("/close", methods=["POST"])
