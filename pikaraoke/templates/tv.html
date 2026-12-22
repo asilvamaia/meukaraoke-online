@@ -314,6 +314,8 @@
     #palco-stage-fx {
       position: fixed;
       inset: 0;
+      width: 100vw;
+      height: 100vh;
       z-index: 2;
       overflow: hidden;
       pointer-events: none;
@@ -321,17 +323,23 @@
     }
     #palco-bg-img {
       position: absolute;
-      inset: -4%;
-      width: 108%;
-      height: 108%;
+      top: 50%;
+      left: 50%;
+      width: 112%;
+      height: 112%;
+      max-width: none !important;
+      max-height: none !important;
+      min-width: 100vw;
+      min-height: 100vh;
       object-fit: cover;
+      object-position: center center;
       opacity: 0.78;
       animation: palcoKenBurns 22s ease-in-out infinite alternate;
       will-change: transform;
     }
     @keyframes palcoKenBurns {
-      0% { transform: scale(1.0) translate3d(0%, 0%, 0); }
-      100% { transform: scale(1.07) translate3d(-1.5%, -1%, 0); }
+      0% { transform: translate(-50%, -50%) scale(1.0); }
+      100% { transform: translate(-50%, -50%) scale(1.08); }
     }
     .palco-beam {
       position: absolute;
