@@ -55,6 +55,10 @@
       z-index: 5;
       display: none;
       background: #000;
+      top: 68px;
+      left: 0;
+      right: 0;
+      bottom: 0;
     }
     #yt-player {
       width: 100%;
@@ -108,13 +112,18 @@
     }
     #top-overlay {
       position: fixed;
-      top: 1.25rem;
-      left: 1.5rem;
-      right: 1.5rem;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 68px;
+      padding: 0 1.25rem;
       z-index: 25;
       display: flex;
       justify-content: space-between;
-      align-items: flex-start;
+      align-items: center;
+      gap: 1rem;
+      background: linear-gradient(180deg, rgba(20, 13, 33, 0.98) 0%, rgba(20, 13, 33, 0.86) 100%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
       pointer-events: none;
     }
     #tv-controls-bar {
@@ -122,15 +131,20 @@
       display: flex;
       gap: 0.5rem;
       align-items: center;
+      flex-shrink: 0;
     }
     #now-playing-box {
       display: none;
       text-align: right;
-      background: rgba(0, 0, 0, 0.55);
-      padding: 0.65rem 1rem;
-      border-radius: 12px;
-      backdrop-filter: blur(6px);
-      max-width: 55vw;
+      background: transparent;
+      padding: 0;
+      max-width: 60vw;
+      min-width: 0;
+    }
+    #np-song {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     #bottom-overlay {
       position: fixed;
