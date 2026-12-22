@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>{% block title %}{{ site_title }}{% endblock %}</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="google" content="notranslate">
   <meta name="theme-color" content="#090e1a" id="meta-theme-color">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -26,6 +26,19 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='phosphor/regular/style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='custom.css') }}">
   <style>
+    html, body {
+      touch-action: manipulation;
+      -webkit-text-size-adjust: 100%;
+      overscroll-behavior-y: contain;
+    }
+    button, a, input, select, textarea, .button {
+      touch-action: manipulation;
+    }
+    @media screen and (max-width: 768px) {
+      input, select, textarea, .input, .select select {
+        font-size: 16px !important;
+      }
+    }
     .mko-shell {
       min-height: 100vh;
       display: flex;
@@ -88,6 +101,17 @@
       html.setAttribute("data-theme", next);
       try { localStorage.setItem("meukaraoke-online-theme", next); } catch (e) {}
     };
+    // Prevent accidental double-tap zoom and pinch-zoom on iOS Safari
+    document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, { passive: false });
+    var _lastTouchEnd = 0;
+    document.addEventListener("touchend", function (e) {
+      var now = Date.now();
+      var tag = e.target && e.target.tagName;
+      if (now - _lastTouchEnd <= 300 && tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
+        e.preventDefault();
+      }
+      _lastTouchEnd = now;
+    }, { passive: false });
   </script>
   {% block scripts %}{% endblock %}
 </body>
