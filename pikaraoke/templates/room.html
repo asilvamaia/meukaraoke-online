@@ -506,6 +506,11 @@
   <div class="modal-content box p-4 p-5-tablet has-text-centered">
     <button type="button" class="delete is-medium" aria-label="Fechar" data-close-modal="share-modal" style="position: absolute; top: 0.85rem; right: 0.85rem;"></button>
     <h3 class="title is-4 mb-1">{% if is_new_party %}Festa Criada! 🎉{% else %}Convidar para a Festa{% endif %}</h3>
+    {% if is_new_party %}
+    <div class="notification is-primary is-light is-size-7 has-text-left py-2 px-3 mb-2">
+      <strong>📸 Dica: tire um print desta tela!</strong> Guarde o <strong>Código da Festa</strong>, o <strong>PIN da TV</strong> e o <strong>Código de Anfitrião</strong> caso feche o navegador ou troque de celular — assim você não precisa criar outra sala.
+    </div>
+    {% endif %}
     <p class="is-size-7 has-text-grey-light mb-2">Compartilhe o QR Code ou código abaixo para os convidados:</p>
     <img src="{{ url_for('public.room_qrcode', code=room_code) }}" alt="QR Code" style="width: 148px; height: 148px; background: #fff; padding: 6px; border-radius: 10px;" class="mb-2">
     <div class="is-size-3 mko-code-badge has-text-success mb-1">{{ room_code }}</div>
