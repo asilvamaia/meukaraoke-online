@@ -250,12 +250,20 @@ def apply_security_headers(response: Response) -> Response:
     response.headers.setdefault("Permissions-Policy", "camera=(), geolocation=(), payment=()")
     csp = (
         "default-src 'self'; "
-        f"script-src 'self' 'nonce-{nonce}' https://www.youtube.com https://s.ytimg.com; "
+        f"script-src 'self' 'nonce-{nonce}' https://www.youtube.com https://s.ytimg.com "
+        "https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net "
+        "https://adservice.google.com https://tpc.googlesyndication.com "
+        "https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         "font-src 'self' https://fonts.gstatic.com data:; "
-        "img-src 'self' data: https://i.ytimg.com https://img.youtube.com https://yt3.ggpht.com; "
-        "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; "
-        "connect-src 'self' ws: wss:; "
+        "img-src 'self' data: https:; "
+        "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com "
+        "https://googleads.g.doubleclick.net https://tpc.googlesyndication.com "
+        "https://*.googlesyndication.com https://*.doubleclick.net https://www.google.com "
+        "https://ep2.adtrafficquality.google; "
+        "connect-src 'self' ws: wss: https://pagead2.googlesyndication.com "
+        "https://googleads.g.doubleclick.net https://adservice.google.com "
+        "https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google https://*.google.com; "
         "media-src 'self' blob:;"
     )
     response.headers.setdefault("Content-Security-Policy", csp)

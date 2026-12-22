@@ -207,6 +207,14 @@ def terms():
     return render_template("terms.html", site_title=APP_NAME)
 
 
+@bp.route("/ads.txt")
+def ads_txt():
+    return Response(
+        "google.com, pub-5682749388736378, DIRECT, f08c47fec0942fa0\n",
+        mimetype="text/plain; charset=utf-8",
+    )
+
+
 @bp.route("/health")
 def health():
     db_ok = check_db_health()
