@@ -290,6 +290,12 @@
       volSlider.value = pct;
       volLabel.textContent = pct + "%";
     }
+    const activeTvTheme = (prefs && prefs.theme) === "dark" ? "dark" : "light";
+    document.querySelectorAll(".js-tv-theme-btn").forEach((b) => {
+      const isActive = b.dataset.theme === activeTvTheme;
+      b.classList.toggle("is-primary", isActive);
+      b.classList.toggle("is-dark", !isActive);
+    });
 
     // Progress
     const pos = np.position_seconds || 0;
@@ -499,6 +505,21 @@
       window.mkoToast(data.ok ? "Fila limpa!" : (data.error || "Erro"), data.ok ? "info" : "danger");
     });
   }
+
+  document.addEventListener("click", async (e) => {
+    const themeBtn = e.target.closest(".js-tv-theme-btn");
+    if (!themeBtn) return;
+    const chosen = themeBtn.dataset.theme;
+    const { data } = await apiFetch("/preferences", {
+      method: "POST",
+      body: { theme: chosen },
+    });
+    if (data.ok) {
+      window.mkoToast(chosen === "dark" ? "TV alterada para Modo Escuro!" : "TV alterada para Modo Claro!", "success");
+    } else {
+      window.mkoToast(data.error || "Não foi possível alterar o tema da TV.", "danger");
+    }
+  });
 
   const btnSearchYt = document.getElementById("btn-search-youtube");
   if (btnSearchYt) {

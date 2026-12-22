@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" translate="no" class="notranslate" data-theme="dark">
+<html lang="pt-BR" translate="no" class="notranslate" data-theme="{{ snapshot.preferences.theme | default('light') }}">
 <head>
   <meta charset="utf-8">
   <title>TV — {{ room_name }} ({{ room_code }}) | {{ site_title }}</title>
@@ -280,6 +280,104 @@
       justify-content: center;
       align-items: center;
     }
+    .tv-wordmark {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.75rem;
+      font-family: "Bricolage Grotesque", sans-serif;
+      font-weight: 800;
+      font-size: clamp(2.4rem, 5.2vw, 4.4rem);
+      letter-spacing: -0.045em;
+      line-height: 1;
+      color: #fff;
+      margin-bottom: 0.65rem;
+    }
+    .tv-wordmark img {
+      width: 1.18em;
+      height: 1.18em;
+      border-radius: 18px;
+    }
+    .tv-wordmark strong { color: #ffe16d; }
+    /* ---- LIGHT MODE TV THEME (controlled live by Host) ---- */
+    html[data-theme="light"],
+    html[data-theme="light"] body {
+      background: #fffaf5;
+      color: #29193f;
+    }
+    html[data-theme="light"] #bg-video-container {
+      background: radial-gradient(ellipse at 80% 0%, #eee1ff 0%, transparent 62%), #fffaf5;
+    }
+    html[data-theme="light"] #bg-video {
+      opacity: 0.14;
+    }
+    html[data-theme="light"] .stroke {
+      text-shadow: none;
+    }
+    html[data-theme="light"] .tv-wordmark {
+      color: #29193f;
+    }
+    html[data-theme="light"] .tv-wordmark strong {
+      color: #6828ab;
+    }
+    html[data-theme="light"] #tv-room-title {
+      color: #6828ab;
+    }
+    html[data-theme="light"] #tv-idle-center p {
+      color: #62536e;
+    }
+    html[data-theme="light"] #tv-participants-pill {
+      background: #eee1ff !important;
+      border-color: #d7c0f2 !important;
+      color: #29193f !important;
+    }
+    html[data-theme="light"] .podium-chip {
+      background: #ffffff;
+      border-color: #e6d9e6;
+      color: #29193f;
+      box-shadow: 0 4px 0 rgba(41, 25, 63, 0.08);
+    }
+    html[data-theme="light"] #top-overlay {
+      background: rgba(255, 250, 245, 0.96);
+      border-bottom: 1px solid #e6d9e6;
+    }
+    html[data-theme="light"] #np-song {
+      color: #29193f !important;
+    }
+    html[data-theme="light"] #now-playing-box .has-text-success {
+      color: #166534 !important;
+    }
+    html[data-theme="light"] #now-playing-box .has-text-warning {
+      color: #8f5600 !important;
+    }
+    html[data-theme="light"] #qr-box,
+    html[data-theme="light"] #up-next-box {
+      background: rgba(255, 255, 255, 0.95);
+      border-color: #d7c0f2;
+      color: #29193f;
+      box-shadow: 0 4px 0 rgba(41, 25, 63, 0.1);
+    }
+    html[data-theme="light"] .room-code-big {
+      color: #6828ab;
+    }
+    html[data-theme="light"] #tv-url-block .has-text-warning {
+      color: #6828ab !important;
+    }
+    html[data-theme="light"] #tv-url-block .has-text-white {
+      color: #62536e !important;
+    }
+    html[data-theme="light"] #up-next-box .has-text-warning {
+      color: #6828ab !important;
+    }
+    html[data-theme="light"] #up-next-box .has-text-success {
+      color: #166534 !important;
+    }
+    html[data-theme="light"] #permissions-modal .modal-content.box {
+      background: #ffffff;
+      color: #29193f;
+    }
+    html[data-theme="light"] #permissions-modal .title {
+      color: #29193f;
+    }
   </style>
 </head>
 <body>
@@ -292,7 +390,10 @@
   </div>
 
   <div id="tv-idle-center" class="tv-layer">
-    <img id="tv-logo" src="{{ url_for('public.logo_image') }}" alt="Meu Karaokê Online">
+    <div id="tv-logo" class="tv-wordmark">
+      <img src="{{ url_for('static', filename='images/microphone.png') }}" alt="">
+      <span>Meu <strong>Karaokê</strong></span>
+    </div>
     <div id="tv-room-title" class="stroke">{{ room_name }}</div>
     <p class="is-size-5 stroke mt-2" style="opacity: 0.9;">
       Escaneie o QR Code ou acesse <strong>{{ join_url }}</strong> para escolher músicas!
@@ -384,7 +485,10 @@
   <div id="permissions-modal" class="modal is-active" style="z-index: 80;">
     <div class="modal-background"></div>
     <div class="modal-content box p-6 has-text-centered" style="max-width: 520px;">
-      <img src="{{ url_for('public.logo_image') }}" alt="Meu Karaokê Online" style="max-width: 200px;" class="mb-3">
+      <div class="tv-wordmark" style="font-size: 2rem; justify-content: center; margin-bottom: 0.75rem;">
+        <img src="{{ url_for('static', filename='images/microphone.png') }}" alt="">
+        <span>Meu <strong>Karaokê</strong></span>
+      </div>
       <h2 class="title is-4 mb-2">Ativar Som e Reprodução na TV</h2>
       <p class="has-text-grey-light mb-4">
         Os navegadores exigem um clique inicial para liberar o áudio e o player do YouTube automaticamente.

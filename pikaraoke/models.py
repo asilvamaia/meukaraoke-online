@@ -282,7 +282,7 @@ class RoomPreference(Base):
     disable_bg_music: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     bg_music_volume: Mapped[float] = mapped_column(Float, nullable=False, default=0.3)
     splash_delay: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
-    theme: Mapped[str] = mapped_column(String(24), nullable=False, default="dark")
+    theme: Mapped[str] = mapped_column(String(24), nullable=False, default="light")
     low_score_phrases: Mapped[str] = mapped_column(Text, nullable=False, default="")
     mid_score_phrases: Mapped[str] = mapped_column(Text, nullable=False, default="")
     high_score_phrases: Mapped[str] = mapped_column(Text, nullable=False, default="")

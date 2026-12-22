@@ -56,10 +56,14 @@
 
   function applyPreferences(prefs) {
     if (!prefs) return;
+    if (prefs.theme === "light" || prefs.theme === "dark") {
+      document.documentElement.setAttribute("data-theme", prefs.theme);
+    }
     document.getElementById("tv-qr-img").style.display = prefs.hide_qr_code ? "none" : "block";
     document.getElementById("tv-url-block").style.display = prefs.hide_url ? "none" : "block";
     document.getElementById("qr-box").style.display = (prefs.hide_qr_code && prefs.hide_url) ? "none" : "flex";
-    document.getElementById("tv-logo").style.display = prefs.hide_logo ? "none" : "block";
+    const tvLogo = document.getElementById("tv-logo");
+    if (tvLogo) tvLogo.style.display = prefs.hide_logo ? "none" : "inline-flex";
     document.getElementById("tv-clock").style.display = prefs.show_splash_clock ? "inline-flex" : "none";
 
     const bgVideo = document.getElementById("bg-video");
