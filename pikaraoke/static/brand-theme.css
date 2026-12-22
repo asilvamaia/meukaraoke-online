@@ -335,3 +335,12 @@ html[data-theme="light"] .queue-now-card {
 html[data-theme="light"] .mko-code-badge.has-text-success {
   color: var(--mko-violet-dark) !important;
 }
+
+/* ---- Logo Contrast in Light Mode (original logo has white "Karaokê" text) ---- */
+html[data-theme="light"] img[src*="/logo"] {
+  background: #29193f;
+  padding: 10px 20px;
+  border-radius: 18px;
+  box-shadow: 0 4px 0 rgba(41, 25, 63, 0.18);
+  display: inline-block;
+}
