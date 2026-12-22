@@ -33,8 +33,42 @@ def _mock_response(payload: dict, status_code: int = 200):
     return m
 
 
+def _seed_test_songs(db):
+    upsert_catalog_entry(
+        db,
+        youtube_video_id="2c8d3v4p5qE",
+        youtube_title="Evidências - Chitãozinho & Xororó (Karaokê)",
+        title="Evidências",
+        artist="Chitãozinho & Xororó",
+        genre="sertanejo",
+        aliases=["Chitaozinho", "Evidensias"],
+        validated_now=True,
+    )
+    upsert_catalog_entry(
+        db,
+        youtube_video_id="zpzoG562bA0",
+        youtube_title="Tempo Perdido - Legião Urbana (Karaokê)",
+        title="Tempo Perdido",
+        artist="Legião Urbana",
+        genre="rock-nacional",
+        aliases=["Legiao Urbana"],
+        validated_now=True,
+    )
+    upsert_catalog_entry(
+        db,
+        youtube_video_id="kJQP7kiw5Fk",
+        youtube_title="Boate Azul - Bruno & Marrone (Karaokê)",
+        title="Boate Azul",
+        artist="Bruno & Marrone",
+        genre="sertanejo",
+        aliases=["Boate Asul"],
+        validated_now=True,
+    )
+
+
 def test_fuzzy_accent_typo_artist_and_inverted_search(app):
     with session_scope() as db:
+        _seed_test_songs(db)
         # Typo: Evidensias -> Evidências
         r1 = search_catalog(db, "Evidensias")
         assert any("Evidências" in s["title"] for s in r1["results"])
@@ -58,6 +92,7 @@ def test_fuzzy_accent_typo_artist_and_inverted_search(app):
 
 def test_multiple_versions_and_deduplication(app):
     with session_scope() as db:
+        _seed_test_songs(db)
         s1, v1, c1 = upsert_catalog_entry(
             db,
             youtube_video_id="evidVer0001",
