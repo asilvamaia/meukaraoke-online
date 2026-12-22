@@ -68,7 +68,7 @@
 
     const bgVideo = document.getElementById("bg-video");
     const palcoFx = document.getElementById("palco-stage-fx");
-    const choice = prefs.bg_video_choice || "palco_lilas_dourado";
+    const choice = prefs.bg_video_choice || "palco_microfone_4k.mp4";
     if (prefs.disable_bg_video) {
       bgVideo.pause();
       bgVideo.style.display = "none";
@@ -83,7 +83,9 @@
       const match = cfg.bgVideos.find((v) => v.filename === choice && v.filename.endsWith(".mp4")) || cfg.bgVideos.find((v) => v.filename.endsWith(".mp4"));
       if (match && bgVideo.getAttribute("src") !== match.url) {
         bgVideo.setAttribute("src", match.url);
-        if (tvActivated) bgVideo.play().catch(() => {});
+      }
+      if (match && bgVideo.paused) {
+        bgVideo.play().catch(() => {});
       }
     }
   }
