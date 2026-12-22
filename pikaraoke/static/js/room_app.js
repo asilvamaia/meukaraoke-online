@@ -319,16 +319,22 @@
 
   document.getElementById("search-form").addEventListener("submit", (e) => {
     e.preventDefault();
+    clearTimeout(searchDebounceTimer);
     runSearch(document.getElementById("search-input").value.trim(), activeGenre, "auto");
   });
 
-  // Debounced local-first search while typing (never fires YouTube API per keystroke)
+  // Debounced auto search: waits 650ms after user pauses typing, searches local catalog first
+  // and automatically queries YouTube if local catalog has fewer than 5 matches
   document.getElementById("search-input").addEventListener("input", (e) => {
     clearTimeout(searchDebounceTimer);
     const val = e.target.value.trim();
+    if (!val) {
+      runSearch("", activeGenre, "catalog");
+      return;
+    }
     searchDebounceTimer = setTimeout(() => {
-      runSearch(val, activeGenre, "catalog");
-    }, 280);
+      runSearch(val, activeGenre, val.length >= 3 ? "auto" : "catalog");
+    }, 650);
   });
 
   const btnSearchYt = document.getElementById("btn-search-youtube");
