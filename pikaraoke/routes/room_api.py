@@ -855,3 +855,28 @@ def api_close_room(code: str):
                 {"message": "Esta festa foi encerrada pelo anfitrião."},
             )
         return jsonify({"ok": True, "message": "Festa encerrada com sucesso."})
+
+
+@bp.route("/me/nickname", methods=["POST"])
+def api_update_my_nickname(code: str):
+    """Allow a participant to update their own display nickname inside the party."""
+    from pikaraoke.models import QueueItem
+
+    with session_scope() as db:
+        room, participant, _s, err = _require_participant(db, code, require_csrf=True)
+        if err:
+            return err
+        assert room is not None and participant is not None
+        body = request.get_json(silent=True) or {}
+        new_nick = sanitize_text(body.get("nickname"), 40)
+        if not new_nick:
+            return jsonify({"ok": False, "error": "Informe um apelido válido."}), 400
+        participant.nickname = new_nick
+        db.query(QueueItem).filter(
+            QueueItem.room_id == room.id,
+            QueueItem.singer_participant_id == participant.id,
+            QueueItem.status == "queued",
+        ).update({"singer_name": new_nick})
+        db.flush()
+        _emit_snapshot(db, room)
+        return jsonify({"ok": True, "nickname": new_nick})

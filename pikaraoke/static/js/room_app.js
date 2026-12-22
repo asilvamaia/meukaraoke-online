@@ -8,6 +8,8 @@
   let activeGenre = "";
   let searchAbortCtrl = null;
   let searchDebounceTimer = null;
+  let ytAutoFallbackTimer = null;
+  let lastAutoYtQuery = "";
   let lastQuery = "";
 
   function fmtTime(sec) {
@@ -157,6 +159,7 @@
     if (ytFallback) {
       ytFallback.style.display = (data.can_search_youtube && lastQuery.length >= 2) ? "block" : "none";
     }
+    return data;
   }
 
   async function loadPopular() {
@@ -266,9 +269,14 @@
     if (!queue.length) {
       qEl.innerHTML = '<p class="has-text-centered has-text-grey-light py-5">A fila está vazia. Busque uma música para começar!</p>';
     } else {
-      qEl.innerHTML = queue.map((item) => {
+      qEl.innerHTML = queue.map((item, idx) => {
         const singer = item.duet_partner_name ? `${item.singer_name} & ${item.duet_partner_name}` : item.singer_name;
-        const canRemove = me.role === "host" || me.role === "kj" || item.singer_participant_id === me.id;
+        const isManager = me.role === "host" || me.role === "kj";
+        const canRemove = isManager || item.singer_participant_id === me.id;
+        const reorderBtns = isManager
+          ? `${idx > 0 ? `<button type="button" class="button is-small is-dark js-move-queue" data-old="${idx}" data-new="${idx - 1}" title="Subir"><i class="ph ph-arrow-up"></i></button>` : ""}` +
+            `${idx < queue.length - 1 ? `<button type="button" class="button is-small is-dark js-move-queue" data-old="${idx}" data-new="${idx + 1}" title="Descer"><i class="ph ph-arrow-down"></i></button>` : ""}`
+          : "";
         return `
           <div class="is-flex is-justify-content-space-between is-align-items-center py-3" style="border-bottom: 1px solid var(--bulma-border-weak); gap: 0.75rem;">
             <div class="is-flex is-align-items-center" style="gap: 0.75rem; min-width: 0;">
@@ -278,7 +286,10 @@
                 <div class="is-size-7 has-text-grey-light">🎤 ${window.mkoEscape(singer)} &bull; ${fmtEta(item.estimated_wait_seconds)}</div>
               </div>
             </div>
-            ${canRemove ? `<button type="button" class="button is-small is-danger is-light js-remove-queue" data-id="${window.mkoEscape(item.id)}" title="Remover"><i class="ph ph-trash"></i></button>` : ""}
+            <div class="buttons are-small mb-0" style="flex-shrink:0;">
+              ${reorderBtns}
+              ${canRemove ? `<button type="button" class="button is-small is-danger is-light js-remove-queue" data-id="${window.mkoEscape(item.id)}" title="Remover"><i class="ph ph-trash"></i></button>` : ""}
+            </div>
           </div>
         `;
       }).join("");
@@ -320,22 +331,73 @@
   document.getElementById("search-form").addEventListener("submit", (e) => {
     e.preventDefault();
     clearTimeout(searchDebounceTimer);
-    runSearch(document.getElementById("search-input").value.trim(), activeGenre, "auto");
+    clearTimeout(ytAutoFallbackTimer);
+    const val = document.getElementById("search-input").value.trim();
+    lastAutoYtQuery = val.toLowerCase();
+    runSearch(val, activeGenre, "auto");
   });
 
-  // Debounced auto search: waits 650ms after user pauses typing, searches local catalog first
-  // and automatically queries YouTube if local catalog has fewer than 5 matches
+  // Quota-safe smart search:
+  // 1) Typing queries ONLY local PostgreSQL catalog (250ms, 0 YouTube quota)
+  // 2) If 0 local matches remain after a 1500ms pause (>= 4 chars), automatically queries YouTube once
   document.getElementById("search-input").addEventListener("input", (e) => {
     clearTimeout(searchDebounceTimer);
+    clearTimeout(ytAutoFallbackTimer);
     const val = e.target.value.trim();
     if (!val) {
       runSearch("", activeGenre, "catalog");
       return;
     }
-    searchDebounceTimer = setTimeout(() => {
-      runSearch(val, activeGenre, val.length >= 3 ? "auto" : "catalog");
-    }, 650);
+    searchDebounceTimer = setTimeout(async () => {
+      const res = await runSearch(val, activeGenre, "catalog");
+      if (
+        res &&
+        res.ok &&
+        res.source === "catalog" &&
+        (!res.results || res.results.length === 0) &&
+        val.length >= 4 &&
+        lastAutoYtQuery !== val.toLowerCase()
+      ) {
+        ytAutoFallbackTimer = setTimeout(() => {
+          lastAutoYtQuery = val.toLowerCase();
+          runSearch(val, activeGenre, "auto");
+        }, 1250);
+      }
+    }, 250);
   });
+
+  const btnCopyLink = document.getElementById("btn-copy-link");
+  if (btnCopyLink) {
+    btnCopyLink.addEventListener("click", async () => {
+      const url = btnCopyLink.dataset.url || window.location.href;
+      try {
+        await navigator.clipboard.writeText(url);
+        window.mkoToast("Link da festa copiado!", "success");
+      } catch (_e) {
+        window.mkoToast("Link: " + url, "info");
+      }
+    });
+  }
+
+  const btnEditNick = document.getElementById("btn-edit-nick");
+  if (btnEditNick) {
+    btnEditNick.addEventListener("click", async () => {
+      const current = (snapshot.me && snapshot.me.nickname) || "";
+      const next = prompt("Digite seu novo apelido na festa:", current);
+      if (!next || !next.trim() || next.trim() === current) return;
+      const { data } = await apiFetch("/me/nickname", {
+        method: "POST",
+        body: { nickname: next.trim() },
+      });
+      if (data.ok) {
+        document.getElementById("hdr-me-name").textContent = data.nickname;
+        if (snapshot.me) snapshot.me.nickname = data.nickname;
+        window.mkoToast("Apelido atualizado para " + data.nickname, "success");
+      } else {
+        window.mkoToast(data.error || "Não foi possível alterar o apelido.", "danger");
+      }
+    });
+  }
 
   const btnSearchYt = document.getElementById("btn-search-youtube");
   if (btnSearchYt) {
@@ -403,6 +465,19 @@
       return;
     }
 
+    const moveBtn = e.target.closest(".js-move-queue");
+    if (moveBtn) {
+      const { data } = await apiFetch("/queue/reorder", {
+        method: "POST",
+        body: {
+          old_index: parseInt(moveBtn.dataset.old, 10),
+          new_index: parseInt(moveBtn.dataset.new, 10),
+        },
+      });
+      if (!data.ok) window.mkoToast(data.error || "Não foi possível reordenar.", "warning");
+      return;
+    }
+
     const remBtn = e.target.closest(".js-remove-queue");
     if (remBtn) {
       const { data } = await apiFetch("/queue/" + encodeURIComponent(remBtn.dataset.id), {
@@ -447,7 +522,13 @@
 
   // Socket.IO room events
   socket.on("connect", () => {
+    const rb = document.getElementById("ws-reconnect-banner");
+    if (rb) rb.style.display = "none";
     socket.emit("join_party", { room_code: cfg.roomCode, mode: "participant" });
+  });
+  socket.on("disconnect", () => {
+    const rb = document.getElementById("ws-reconnect-banner");
+    if (rb) rb.style.display = "block";
   });
   socket.on("room_snapshot", (data) => {
     if (!data) return;
@@ -481,6 +562,19 @@
   });
   socket.on("room_notification", (data) => {
     if (data && data.message) window.mkoToast(data.message, data.category || "info");
+    if (data && Array.isArray(data.alternatives) && data.alternatives.length) {
+      const altBanner = document.getElementById("alt-version-banner");
+      if (altBanner) {
+        const first = data.alternatives[0];
+        altBanner.innerHTML = `
+          <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap" style="gap: 0.5rem;">
+            <span class="is-size-7"><strong>Versão alternativa disponível:</strong> ${window.mkoEscape(first.youtube_title || first.version_label)}</span>
+            <button type="button" class="button is-small is-success js-enqueue-btn" data-vid="${window.mkoEscape(first.video_id)}">Adicionar alternativa</button>
+          </div>`;
+        altBanner.style.display = "block";
+        setTimeout(() => { altBanner.style.display = "none"; }, 12000);
+      }
+    }
   });
   socket.on("room_closed", (data) => {
     window.mkoToast((data && data.message) || "Esta festa foi encerrada.", "danger", 8000);

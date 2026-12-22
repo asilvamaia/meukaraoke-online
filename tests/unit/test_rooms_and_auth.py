@@ -120,3 +120,45 @@ def test_platform_admin_auth(app):
     )
     assert good.status_code == 200
     assert b"Painel Operacional" in good.data
+
+
+def test_participant_nickname_edit_and_stalled_playback_watchdog(app):
+    from pikaraoke.models import PlaybackState
+    from pikaraoke.services.queue_service import reap_stalled_playbacks
+    from pikaraoke.services.youtube_service import upsert_song_reference
+
+    with session_scope() as db:
+        upsert_song_reference(db, "wdVid000001", "Musica Travada", duration_seconds=180)
+
+    host = app.test_client()
+    r = host.post("/criar", json={"room_name": "Watchdog", "host_nickname": "Alex"}).get_json()
+    code, csrf = r["room_code"], r["csrf_token"]
+
+    # Edit own nickname
+    up = host.post(
+        f"/api/rooms/{code}/me/nickname",
+        json={"nickname": "Alexandre"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert up.status_code == 200 and up.get_json()["nickname"] == "Alexandre"
+
+    # Start a song, simulate TV disappearing past duration + 90s
+    assert host.post(
+        f"/api/rooms/{code}/queue",
+        json={"video_id": "wdVid000001"},
+        headers={"X-CSRF-Token": csrf},
+    ).status_code == 201
+
+    with session_scope() as db:
+        room = db.query(Room).filter_by(code=code).one()
+        st = db.get(PlaybackState, room.id)
+        assert st is not None and st.is_playing is True
+        st.started_at = utcnow() - datetime.timedelta(seconds=400)
+        st.updated_at = utcnow() - datetime.timedelta(seconds=120)
+
+    with session_scope() as db:
+        advanced = reap_stalled_playbacks(db, app.config["APP_CONFIG"])
+        assert advanced == 1
+
+    snap = host.get(f"/api/rooms/{code}/snapshot").get_json()["snapshot"]
+    assert snap["now_playing"]["is_playing"] is False

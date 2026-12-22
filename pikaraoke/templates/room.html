@@ -155,7 +155,7 @@
       </div>
       <div class="is-size-7 has-text-grey-light">
         Sala <span class="mko-code-badge has-text-success">{{ room_code }}</span>
-        &bull; <span id="hdr-me-name">{{ snapshot.me.nickname }}</span>
+        &bull; <button type="button" id="btn-edit-nick" class="button is-ghost is-small p-0 has-text-grey-light" style="height:auto; font-size:inherit;" title="Alterar seu apelido"><span id="hdr-me-name">{{ snapshot.me.nickname }}</span> <i class="ph ph-pencil-simple ml-1"></i></button>
         &bull; <span id="hdr-participants">{{ snapshot.room.participants_count }}</span> na festa
       </div>
     </div>
@@ -182,6 +182,10 @@
 </header>
 
 <main class="container is-max-desktop px-3 pt-4">
+  <div id="ws-reconnect-banner" class="notification is-warning is-light py-2 px-3 mb-3 is-size-7" style="display: none;">
+    <i class="ph ph-wifi-slash mr-1"></i> Reconectando à festa...
+  </div>
+  <div id="alt-version-banner" class="notification is-info is-light py-3 px-4 mb-3" style="display: none;"></div>
   <!-- Minha Vez Banner -->
   <div id="my-turn-banner" class="notification is-primary is-light py-3 px-4 mb-4" style="display: none;">
     <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap" style="gap: 0.5rem;">
@@ -379,6 +383,16 @@
     <img src="{{ url_for('public.room_qrcode', code=room_code) }}" alt="QR Code" style="width: 190px; height: 190px; background: #fff; padding: 8px; border-radius: 10px;" class="mb-3">
     <div class="is-size-3 mko-code-badge has-text-success mb-2">{{ room_code }}</div>
     <p class="is-size-7 mb-3"><code>{{ join_url }}</code></p>
+    <div class="buttons is-centered are-small mb-3">
+      <button type="button" id="btn-copy-link" class="button is-link is-light" data-url="{{ join_url }}">
+        <span class="icon"><i class="ph ph-copy"></i></span>
+        <span>Copiar link</span>
+      </button>
+      <a class="button is-success is-light" target="_blank" rel="noopener" href="https://wa.me/?text={{ ('Venha cantar no Meu Karaokê Online! Festa ' ~ room_name ~ ' (Código ' ~ room_code ~ '): ' ~ join_url) | urlencode }}">
+        <span class="icon"><i class="ph ph-whatsapp-logo"></i></span>
+        <span>WhatsApp</span>
+      </a>
+    </div>
 
     {% if tv_pin %}
     <div class="notification is-info is-light is-size-7 has-text-left mb-3">

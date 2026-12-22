@@ -33,16 +33,23 @@ def _seed_initial_catalog() -> None:
 
 
 def _start_cleanup_worker(app: Flask, cfg: Config) -> None:
+    from pikaraoke.services.queue_service import reap_stalled_playbacks
+
     def _worker() -> None:
+        last_cleanup = 0.0
         last_validation = 0.0
         val_interval_s = max(1800, cfg.catalog_validation_interval_hours * 3600 // 4)
         while True:
-            time.sleep(300)
+            time.sleep(60)
             try:
                 with app.app_context():
+                    socketio = app.config.get("SOCKETIO")
+                    now_m = time.monotonic()
                     with session_scope() as db:
-                        cleanup_expired_rooms(db, cfg)
-                        now_m = time.monotonic()
+                        reap_stalled_playbacks(db, cfg, socketio=socketio)
+                        if (now_m - last_cleanup) >= 300:
+                            cleanup_expired_rooms(db, cfg)
+                            last_cleanup = now_m
                         if (
                             cfg.catalog_enabled
                             and cfg.youtube_api_key

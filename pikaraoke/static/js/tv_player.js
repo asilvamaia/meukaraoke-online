@@ -14,6 +14,7 @@
   let idleSeconds = 0;
   let screensaverActive = false;
   let endingPlaybackId = null;
+  let autoplayCheckTimer = null;
 
   function formatTime(sec) {
     if (!sec || isNaN(sec) || sec < 0) return "00:00";
@@ -193,7 +194,11 @@
           e.target.playVideo();
         },
         onStateChange: function (e) {
-          if (e.data === YT.PlayerState.ENDED) {
+          const unblockBtn = document.getElementById("btn-unblock-audio");
+          if (e.data === YT.PlayerState.PLAYING) {
+            if (unblockBtn) unblockBtn.style.display = "none";
+            if (autoplayCheckTimer) { clearTimeout(autoplayCheckTimer); autoplayCheckTimer = null; }
+          } else if (e.data === YT.PlayerState.ENDED) {
             handleTrackEnded();
           }
         },
@@ -253,6 +258,16 @@
       await showStageCall(np.singer_name, np.duet_partner_name, np.title);
       if (loadedPlaybackId === np.playback_id) {
         ensureYouTubePlayer(np.video_id);
+        if (autoplayCheckTimer) clearTimeout(autoplayCheckTimer);
+        autoplayCheckTimer = setTimeout(() => {
+          if (ytPlayer && typeof ytPlayer.getPlayerState === "function") {
+            const st = ytPlayer.getPlayerState();
+            if (st === -1 || st === 5) {
+              const btn = document.getElementById("btn-unblock-audio");
+              if (btn) btn.style.display = "inline-flex";
+            }
+          }
+        }, 3500);
       }
     } else if (ytPlayer && typeof ytPlayer.getPlayerState === "function") {
       if (np.is_paused && ytPlayer.getPlayerState() === YT.PlayerState.PLAYING) {
@@ -317,12 +332,30 @@
   };
 
   socket.on("connect", () => {
+    const rb = document.getElementById("tv-reconnect-badge");
+    if (rb) rb.style.display = "none";
     socket.emit("join_party", { room_code: cfg.roomCode, mode: "tv" }, (res) => {
       if (!res || !res.ok) {
         tvToast((res && res.error) || "Erro ao conectar TV.", "danger");
       }
     });
   });
+
+  socket.on("disconnect", () => {
+    const rb = document.getElementById("tv-reconnect-badge");
+    if (rb) rb.style.display = "inline-flex";
+  });
+
+  const btnUnblock = document.getElementById("btn-unblock-audio");
+  if (btnUnblock) {
+    btnUnblock.addEventListener("click", () => {
+      btnUnblock.style.display = "none";
+      if (ytPlayer && typeof ytPlayer.playVideo === "function") {
+        ytPlayer.unMute && ytPlayer.unMute();
+        ytPlayer.playVideo();
+      }
+    });
+  }
 
   socket.on("tv_role", (data) => {
     isMaster = Boolean(data && data.is_master);

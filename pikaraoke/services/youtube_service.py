@@ -374,13 +374,23 @@ class YouTubeService:
             and v.embeddable
             and v.availability_status == "available"
         ]
+        # Prefer standard karaoke track lengths (45s..12min) over hour-long compilations
+        short_versions = [
+            v
+            for v in valid_versions
+            if v.duration_seconds is None or (45 <= v.duration_seconds <= 720)
+        ]
+        ordered_versions = short_versions if short_versions else valid_versions
         with _query_cache_lock:
-            _query_cache[cache_key] = (now_ts + QUERY_CACHE_TTL_S, [v.youtube_video_id for v in valid_versions])
+            _query_cache[cache_key] = (
+                now_ts + QUERY_CACHE_TTL_S,
+                [v.youtube_video_id for v in ordered_versions],
+            )
             if len(_query_cache) > 500:
                 _query_cache.clear()
 
         return {
-            "results": [self._version_to_search_item(v) for v in valid_versions],
+            "results": [self._version_to_search_item(v) for v in ordered_versions],
             "source": "youtube_api",
             "quota_warning": None,
         }

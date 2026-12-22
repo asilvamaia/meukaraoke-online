@@ -490,3 +490,45 @@ def submit_vote(
         f"Voto registrado: {score}/10!",
         {"vote_count": len(votes), "vote_avg": avg, "playback_id": state.playback_id},
     )
+
+
+def reap_stalled_playbacks(db: Session, cfg: Config, socketio=None) -> int:
+    """Auto-advance rooms where playback exceeded duration + 90s without TV heartbeat."""
+    from pikaraoke.routes.socket_events import broadcast_to_room
+    from pikaraoke.services.room_service import build_room_snapshot
+
+    now = utcnow()
+    heartbeat_cutoff = now - datetime.timedelta(seconds=90)
+    stalled_states = (
+        db.execute(
+            select(PlaybackState).where(
+                PlaybackState.is_playing.is_(True),
+                PlaybackState.is_paused.is_(False),
+                PlaybackState.playback_id.is_not(None),
+                PlaybackState.updated_at <= heartbeat_cutoff,
+            )
+        )
+        .scalars()
+        .all()
+    )
+    advanced = 0
+    for st in stalled_states:
+        if st.started_at is None:
+            continue
+        max_run = (st.duration_seconds or 300) + 90
+        if (now - st.started_at).total_seconds() < max_run:
+            continue
+        room = db.get(Room, st.room_id)
+        if room is None or room.status != "active":
+            continue
+        res = finish_current_song(db, room, cfg, st.playback_id, reason="watchdog_timeout")
+        if res is not None:
+            advanced += 1
+            if socketio is not None:
+                broadcast_to_room(
+                    socketio,
+                    room.id,
+                    "room_snapshot",
+                    build_room_snapshot(db, room, None),
+                )
+    return advanced
