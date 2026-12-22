@@ -1,0 +1,53 @@
+{% extends 'layout.html' %}
+{% block title %}Abrir Telão / Smart TV — {{ site_title }}{% endblock %}
+{% block content %}
+<section class="mko-main section is-flex is-align-items-center">
+  <div class="container" style="max-width: 540px;">
+    <div class="box p-5 p-6-tablet has-text-centered">
+      <a href="{{ url_for('public.landing') }}">
+        <img src="{{ url_for('public.logo_image') }}" alt="Meu Karaokê Online" style="max-width: 210px;" class="mb-3">
+      </a>
+      <div class="mb-3">
+        <span class="tag is-info is-medium is-rounded has-text-weight-bold">
+          <i class="ph ph-television mr-1"></i> Modo Telão / Smart TV
+        </span>
+      </div>
+      <h1 class="title is-3 mb-2">Conectar esta TV à Festa</h1>
+      <p class="has-text-grey-light mb-5">
+        Informe o <strong>Código da Festa</strong> e o <strong>PIN da TV</strong> exibidos no celular do anfitrião.
+      </p>
+
+      {% if error %}
+      <div class="notification is-danger is-light">{{ error }}</div>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('rooms.tv_connect') }}">
+        <div class="field">
+          <label class="label" for="room_code">Código da Festa</label>
+          <div class="control">
+            <input class="input is-large mko-code-badge has-text-centered" id="room_code" name="room_code" type="text" maxlength="12" value="{{ prefill_code or '' }}" placeholder="EX: K7M2X9" required autofocus style="text-transform: uppercase;">
+          </div>
+        </div>
+
+        <div class="field mt-4">
+          <label class="label" for="pairing_pin">PIN da TV</label>
+          <div class="control">
+            <input class="input is-large mko-code-badge has-text-centered" id="pairing_pin" name="pairing_pin" type="text" maxlength="12" placeholder="EX: A4B9C2" required style="text-transform: uppercase;">
+          </div>
+        </div>
+
+        <button type="submit" class="button is-success is-large is-fullwidth mt-5 has-text-weight-bold">
+          <span class="icon"><i class="ph ph-play-circle"></i></span>
+          <span>Conectar e abrir Telão</span>
+        </button>
+      </form>
+
+      <div class="has-text-centered mt-4">
+        <a href="{{ url_for('public.landing') }}" class="is-size-7 has-text-grey-light">
+          <i class="ph ph-arrow-left"></i> Voltar para o início
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

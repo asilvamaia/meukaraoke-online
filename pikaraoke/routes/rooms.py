@@ -108,6 +108,52 @@ def room_view(code: str):
     return resp
 
 
+@bp.route("/tv", methods=["GET", "POST"])
+def tv_connect():
+    """Unified Smart TV entry point: asks for Room Code + TV Pairing PIN."""
+    prefill_code = sanitize_room_code(request.args.get("codigo", ""))
+    if request.method == "GET":
+        return render_template("tv_connect.html", site_title=APP_NAME, prefill_code=prefill_code)
+
+    limiter = current_app.config["RATE_LIMITER"]
+    if not limiter.allow(f"tvpair:{get_client_ip()}", limit=15, window_seconds=60):
+        return (
+            render_template(
+                "tv_connect.html",
+                site_title=APP_NAME,
+                prefill_code=prefill_code,
+                error="Muitas tentativas de pareamento. Aguarde um instante.",
+            ),
+            429,
+        )
+
+    clean_code = sanitize_room_code(request.form.get("room_code", ""))
+    pin = request.form.get("pairing_pin", "")
+    cfg = current_app.config["APP_CONFIG"]
+
+    try:
+        with session_scope() as db:
+            room = get_active_room(db, clean_code)
+            if room is None:
+                raise ValueError("Festa não encontrada ou já encerrada. Verifique o código.")
+            _device, raw_tv_token = pair_tv_device(db, room, pin, label="Smart TV")
+            room_code = room.code
+    except ValueError as exc:
+        return (
+            render_template(
+                "tv_connect.html",
+                site_title=APP_NAME,
+                prefill_code=clean_code,
+                error=str(exc),
+            ),
+            403,
+        )
+
+    resp = redirect(url_for("rooms.tv_view", code=room_code))
+    set_secure_cookie(resp, tv_cookie_name(room_code), raw_tv_token, cfg.session_ttl_seconds)
+    return resp
+
+
 @bp.route("/tv/<code>")
 def tv_view(code: str):
     clean_code = sanitize_room_code(code)

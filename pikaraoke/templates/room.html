@@ -391,6 +391,14 @@
           <span class="icon"><i class="ph ph-television"></i></span><span>Abrir TV</span>
         </a>
       </div>
+      {% if tv_pin %}
+      <div class="notification is-info is-light is-size-7 mt-3 mb-0">
+        <strong>📺 Conectar Smart TV / Telão:</strong><br>
+        Acesse <code>{{ tv_url.rsplit('/', 1)[0] }}</code> na TV e informe:<br>
+        Código da Festa: <strong class="mko-code-badge">{{ room_code }}</strong> &bull;
+        PIN da TV: <strong class="mko-code-badge">{{ tv_pin }}</strong>
+      </div>
+      {% endif %}
     </div>
   </section>
 </main>
@@ -451,8 +459,10 @@
 
     {% if tv_pin %}
     <div class="notification is-info is-light is-size-7 has-text-left mb-3">
-      <strong><i class="ph ph-television"></i> Abrir na Smart TV:</strong><br>
-      Acesse <code>{{ tv_url }}</code> na TV e digite o PIN: <strong class="mko-code-badge">{{ tv_pin }}</strong>
+      <strong><i class="ph ph-television"></i> Abrir no Telão / Smart TV:</strong><br>
+      Acesse <code>{{ tv_url.rsplit('/', 1)[0] }}</code> na TV e informe:<br>
+      Código da Festa: <strong class="mko-code-badge">{{ room_code }}</strong> &bull;
+      PIN da TV: <strong class="mko-code-badge">{{ tv_pin }}</strong>
     </div>
     {% endif %}
 

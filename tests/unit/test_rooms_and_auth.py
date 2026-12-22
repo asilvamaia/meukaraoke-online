@@ -205,3 +205,20 @@ def test_only_song_owner_or_host_can_skip_and_mobile_host_claim(app):
     )
     assert claim.status_code == 200
     assert claim.get_json()["snapshot"]["me"]["role"] == "host"
+
+
+def test_unified_tv_connect_route_with_code_and_pin(app):
+    host = app.test_client()
+    r = host.post("/criar", json={"room_name": "Telao Sala", "host_nickname": "Alex"}).get_json()
+    code, pin = r["room_code"], r["tv_pairing_pin"]
+
+    tv = app.test_client()
+    assert tv.get("/tv").status_code == 200
+    # Wrong PIN -> 403
+    bad = tv.post("/tv", data={"room_code": code, "pairing_pin": "000000"})
+    assert bad.status_code == 403
+    # Valid Code + PIN -> redirects to /tv/<CODE> and authenticates TV
+    ok = tv.post("/tv", data={"room_code": code, "pairing_pin": pin}, follow_redirects=False)
+    assert ok.status_code == 302 and f"/tv/{code}" in ok.headers["Location"]
+    tv_page = tv.get(f"/tv/{code}")
+    assert tv_page.status_code == 200 and b"Iniciar Tela da TV" in tv_page.data
