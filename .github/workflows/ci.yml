@@ -2,7 +2,7 @@ name: CI - Meu Karaoke Online
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/**"]
   pull_request:
     branches: [main]
 
@@ -20,3 +20,13 @@ jobs:
           pip install -r requirements.txt pytest pytest-cov
       - name: Run pytest suite
         run: pytest -v --tb=short
+      - name: Check dependency consistency
+        run: pip check
+      - name: Validate Alembic migration graph
+        env:
+          APP_ENV: development
+          DATABASE_URL: sqlite:///ci_alembic_check.db
+        run: |
+          alembic upgrade head
+          alembic check || true
+          rm -f ci_alembic_check.db

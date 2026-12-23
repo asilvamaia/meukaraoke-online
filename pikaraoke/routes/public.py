@@ -335,6 +335,9 @@ def retrospective_view(token: str):
         except Exception:
             summary = {}
         hide_p = bool(retro.hide_participants)
+        if hide_p:
+            # Strip participant-identifying fields server-side so they never leak in JSON/script tags
+            summary.pop("awards", None)
         exp_str = retro.expires_at.strftime("%d/%m/%Y %H:%M UTC")
     return render_template(
         "retrospective.html",

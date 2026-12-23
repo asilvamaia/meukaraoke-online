@@ -997,6 +997,36 @@ def api_rate_version(code: str):
         if not playback_id or not video_id or category not in VERSION_RATING_CATEGORIES:
             return jsonify({"ok": False, "error": "Dados de avaliação inválidos."}), 400
 
+        # Validate playback_id + video_id actually belong to a playback inside THIS room
+        from pikaraoke.models import PlayHistory
+
+        pb_state = db.get(PlaybackState, room.id)
+        matches_current = (
+            pb_state is not None
+            and pb_state.playback_id == playback_id
+            and pb_state.video_id == video_id
+        )
+        matches_history = False
+        if not matches_current:
+            hist_row = db.execute(
+                select(PlayHistory.id).where(
+                    PlayHistory.room_id == room.id,
+                    PlayHistory.playback_id == playback_id,
+                    PlayHistory.video_id == video_id,
+                )
+            ).scalar_one_or_none()
+            matches_history = hist_row is not None
+        if not matches_current and not matches_history:
+            return (
+                jsonify(
+                    {
+                        "ok": False,
+                        "error": "Apresentação não encontrada nesta festa para avaliação.",
+                    }
+                ),
+                404,
+            )
+
         existing = db.execute(
             select(VersionRating).where(
                 VersionRating.playback_id == playback_id,
@@ -1042,7 +1072,7 @@ def api_create_retrospective(code: str):
 
     with session_scope() as db:
         room, participant, _s, err = _require_participant(
-            db, code, require_host_or_kj=True, require_csrf=True
+            db, code, require_role=("host", "kj"), require_csrf=True
         )
         if err:
             return err
@@ -1068,7 +1098,7 @@ def api_toggle_retrospective(code: str):
 
     with session_scope() as db:
         room, _p, _s, err = _require_participant(
-            db, code, require_host_or_kj=True, require_csrf=True
+            db, code, require_role=("host", "kj"), require_csrf=True
         )
         if err:
             return err

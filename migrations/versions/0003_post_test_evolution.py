@@ -236,7 +236,11 @@ def downgrade() -> None:
         if _has_table(tbl):
             op.drop_table(tbl)
     if _has_table("song_versions"):
+        existing_idx = {i["name"] for i in sa.inspect(op.get_bind()).get_indexes("song_versions")}
         with op.batch_alter_table("song_versions") as batch:
+            for idx_name in ("ix_song_versions_quality_score", "ix_song_versions_is_preferred"):
+                if idx_name in existing_idx:
+                    batch.drop_index(idx_name)
             for col in ("quality_label", "quality_score", "is_preferred", "success_play_count"):
                 if _has_column("song_versions", col):
                     batch.drop_column(col)
