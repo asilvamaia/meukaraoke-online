@@ -78,13 +78,18 @@
           <i class="ph ph-copy mr-1"></i> Verificar Duplicatas
           <span class="tag is-warning is-light is-medium ml-1">{{ total_groups }} grupo(s)</span>
         </h1>
-        <p class="is-size-7 pd-muted mt-1">
-          Encontramos <strong>{{ total_extra }}</strong> música(s) repetida(s) pelo nome. Escolha <strong>Manter só esta</strong> na melhor versão para remover as demais daquele grupo.
+        <p class="is-size-7 pd-muted mt-1" id="pd-summary">
+          Encontramos <strong id="pd-visible-count">{{ total_groups }}</strong> grupo(s) (<strong id="pd-extra-count">{{ total_extra }}</strong> música(s) repetida(s)). Escolha <strong>Manter só esta</strong> na melhor versão para remover as demais daquele grupo.
         </p>
       </div>
-      <button type="button" class="pd-theme-btn js-pd-theme-toggle" aria-label="Alternar tema">
-        <span class="js-pd-theme-label">🌙 Escuro</span>
-      </button>
+      <div class="is-flex is-align-items-center" style="gap: 0.5rem;">
+        <button type="button" class="button is-small is-light" id="pd-restore-ignored" style="display: none;">
+          <i class="ph ph-eye mr-1"></i> Mostrar <span id="pd-ignored-count">0</span> ignorado(s)
+        </button>
+        <button type="button" class="pd-theme-btn js-pd-theme-toggle" aria-label="Alternar tema">
+          <span class="js-pd-theme-label">🌙 Escuro</span>
+        </button>
+      </div>
     </div>
 
     {% if not groups %}
@@ -167,6 +172,13 @@
         {% endfor %}
       </div>
       {% endfor %}
+    <div id="pd-all-ignored" class="pd-group has-text-centered p-6" style="display: none;">
+      <p class="title is-5 mb-2">Todos os grupos já foram revisados! 🎉</p>
+      <p class="pd-muted is-size-7 mb-3">Você marcou os grupos restantes como <strong>Manter todas</strong>.</p>
+      <button type="button" class="button is-small is-info is-light" id="pd-restore-ignored-empty">
+        <i class="ph ph-eye mr-1"></i> Mostrar grupos ignorados
+      </button>
+    </div>
     {% endif %}
   </div>
 </section>
@@ -201,11 +213,29 @@
     }
     function applyIgnored() {
       var ignored = loadIgnored();
+      var visible = 0;
+      var hidden = 0;
       document.querySelectorAll(".pd-group[data-group-key]").forEach(function (el) {
         if (ignored.indexOf(el.getAttribute("data-group-key")) !== -1) {
           el.style.display = "none";
+          hidden++;
+        } else {
+          el.style.display = "";
+          visible++;
         }
       });
+      var vc = document.getElementById("pd-visible-count");
+      if (vc) vc.textContent = String(visible);
+      var rBtn = document.getElementById("pd-restore-ignored");
+      var rCnt = document.getElementById("pd-ignored-count");
+      if (rBtn && rCnt) {
+        rCnt.textContent = String(hidden);
+        rBtn.style.display = hidden > 0 ? "inline-flex" : "none";
+      }
+      var allIgn = document.getElementById("pd-all-ignored");
+      if (allIgn) {
+        allIgn.style.display = (visible === 0 && hidden > 0) ? "block" : "none";
+      }
     }
     applyIgnored();
 
@@ -234,8 +264,12 @@
           list.push(gk);
           saveIgnored(list);
         }
-        var card = keepAllBtn.closest(".pd-group");
-        if (card) card.style.display = "none";
+        applyIgnored();
+        return;
+      }
+      if (e.target.closest("#pd-restore-ignored") || e.target.closest("#pd-restore-ignored-empty")) {
+        saveIgnored([]);
+        applyIgnored();
       }
     });
     var pendingForm = null;
