@@ -519,8 +519,14 @@ def catalog_import_file():
     if fmt not in ("csv", "json"):
         fmt = "csv"
     raw_content = request.form.get("content", "")
+    uploaded_name = ""
     if not raw_content and "file" in request.files:
-        raw_content = request.files["file"].read().decode("utf-8", errors="ignore")
+        fobj = request.files["file"]
+        uploaded_name = (fobj.filename or "").lower()
+        raw_content = fobj.read().decode("utf-8", errors="ignore")
+    # Auto-detect JSON even if the user left the format dropdown on CSV
+    if uploaded_name.endswith(".json") or raw_content.lstrip().startswith(("[", "{")):
+        fmt = "json"
     with session_scope() as db:
         imp = import_csv_or_json(db, raw_content, fmt, cfg)
         res = {
