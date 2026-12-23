@@ -742,11 +742,21 @@ def catalog_find_replacements(song_id: str):
         existing_vids = {v.youtube_video_id for v in song.versions}
         query = f"{song.title} {song.artist or ''} karaoke".strip()
         yt = YouTubeService(cfg)
-        res = yt.search_external(db, query, max_results=6)
+        res = yt.search_external(db, query, include_non_karaoke=False, max_results=12)
+        title_tokens = [
+            tok for tok in normalize_search_text(song.title).split() if len(tok) >= 3
+        ]
+        karaoke_words = ("karaoke", "playback", "instrumental", "versao karaoke", "sing along")
         candidates = []
         for item in res.get("results", []):
             vid = item.get("video_id") or item.get("youtube_video_id") or ""
             if not vid or vid in existing_vids:
+                continue
+            raw_cand_title = item.get("youtube_title") or item.get("title") or ""
+            norm_cand = normalize_search_text(raw_cand_title)
+            if not any(kw in norm_cand for kw in karaoke_words):
+                continue
+            if title_tokens and not any(tok in norm_cand for tok in title_tokens):
                 continue
             dur_s = item.get("duration_seconds") or 0
             dur_fmt = item.get("duration") or (
@@ -755,7 +765,7 @@ def catalog_find_replacements(song_id: str):
             candidates.append(
                 {
                     "youtube_video_id": vid,
-                    "title": item.get("youtube_title") or item.get("title") or vid,
+                    "title": raw_cand_title or vid,
                     "channel": item.get("artist") or item.get("channel") or "",
                     "duration": dur_fmt,
                     "duration_seconds": dur_s,
@@ -764,6 +774,8 @@ def catalog_find_replacements(song_id: str):
                     "youtube_url": f"https://www.youtube.com/watch?v={vid}",
                 }
             )
+            if len(candidates) >= 8:
+                break
     return jsonify(
         {
             "ok": True,
@@ -791,10 +803,10 @@ def catalog_replace_song(song_id: str):
             return jsonify({"ok": False, "error": "Música não encontrada."}), 404
         # Fetch fresh metadata via videos.list
         yt = YouTubeService(cfg)
-        fetched = yt.fetch_videos_batch(db, [new_vid])
-        meta = fetched.get(new_vid)
-        if meta and not meta.get("embeddable", True):
-            return jsonify({"ok": False, "error": "Esse vídeo não permite incorporação."}), 400
+        batch_res = yt.fetch_videos_batch(db, [new_vid])
+        ver_obj = (batch_res or {}).get("found", {}).get(new_vid)
+        if ver_obj is not None and not ver_obj.embeddable:
+            return jsonify({"ok": False, "error": "Esse vídeo não permite incorporação na TV."}), 400
         old_bad_vids = [
             v.youtube_video_id
             for v in song.versions
@@ -816,16 +828,16 @@ def catalog_replace_song(song_id: str):
         upsert_catalog_entry(
             db,
             youtube_video_id=new_vid,
-            youtube_title=(meta or {}).get("youtube_title")
+            youtube_title=(ver_obj.youtube_title if ver_obj else None)
             or f"{song.title} - {song.artist or ''}".strip(" -"),
             title=song.title,
             artist=song.artist,
             genre=song.genre,
             language=song.language or "pt-BR",
-            duration_seconds=(meta or {}).get("duration_seconds"),
-            thumbnail_reference=(meta or {}).get("thumbnail_reference"),
-            youtube_channel_id=(meta or {}).get("youtube_channel_id"),
-            youtube_channel_title=(meta or {}).get("youtube_channel_title"),
+            duration_seconds=ver_obj.duration_seconds if ver_obj else None,
+            thumbnail_reference=ver_obj.thumbnail_reference if ver_obj else None,
+            youtube_channel_id=ver_obj.youtube_channel_id if ver_obj else None,
+            youtube_channel_title=ver_obj.youtube_channel_title if ver_obj else None,
             embeddable=True,
             availability_status="available",
             metadata_source="admin_replace",
@@ -857,25 +869,15 @@ def catalog_revalidate_song(song_id: str):
         vids = [v.youtube_video_id for v in song.versions]
         if vids:
             yt = YouTubeService(cfg)
-            fetched = yt.fetch_videos_batch(db, vids)
+            batch_res = yt.fetch_videos_batch(db, vids)
+            found = (batch_res or {}).get("found", {})
             now = utcnow()
             for v in song.versions:
-                meta = fetched.get(v.youtube_video_id)
-                if not meta:
+                if v.youtube_video_id not in found:
                     v.availability_status = "unavailable"
                     v.embeddable = False
-                else:
-                    v.embeddable = bool(meta.get("embeddable", False))
-                    v.availability_status = (
-                        meta.get("availability_status")
-                        or ("available" if v.embeddable else "unavailable")
-                    )
-                    if meta.get("duration_seconds") is not None:
-                        v.duration_seconds = meta["duration_seconds"]
-                    if meta.get("youtube_title"):
-                        v.youtube_title = sanitize_text(meta["youtube_title"], 240)
-                v.last_validated_at = now
-                v.updated_at = now
+                    v.last_validated_at = now
+                    v.updated_at = now
     if request.is_json:
         return jsonify({"ok": True})
     status = request.form.get("status", "all")
