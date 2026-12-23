@@ -922,7 +922,7 @@ def catalog_duplicates_keep():
         for x in request.form.getlist("delete_song_ids")
         if str(x).strip() and str(x).strip() != keep_id
     ]
-    if keep_id and delete_ids:
+    if delete_ids:
         with session_scope() as db:
             for sid in delete_ids:
                 song = db.get(Song, sid)

@@ -86,9 +86,21 @@
             {{ g.display_title }}
             <span class="tag is-small is-warning is-light ml-1">{{ g.count }}x</span>
           </h2>
-          <button type="button" class="button is-small is-info is-light has-text-weight-semibold js-keep-all" data-group-key="{{ g.key }}" title="Ignorar este aviso e manter todas as músicas do grupo">
-            <i class="ph ph-check-circle mr-1"></i> Manter todas
-          </button>
+          <div class="is-flex is-align-items-center is-flex-wrap-wrap" style="gap: 0.4rem;">
+            <button type="button" class="button is-small is-info is-light has-text-weight-semibold js-keep-all" data-group-key="{{ g.key }}" title="Ignorar este aviso e manter todas as músicas do grupo">
+              <i class="ph ph-check-circle mr-1"></i> Manter todas
+            </button>
+            <form method="post" action="{{ url_for('platform_admin.catalog_duplicates_keep') }}" class="js-confirm-form" data-confirm="Excluir TODAS as {{ g.count }} músicas do grupo '{{ g.display_title }}' definitivamente?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="keep_song_id" value="">
+              {% for s_del in g.songs %}
+              <input type="hidden" name="delete_song_ids" value="{{ s_del.id }}">
+              {% endfor %}
+              <button type="submit" class="button is-small is-danger is-light has-text-weight-semibold" title="Excluir todas as músicas deste grupo">
+                <i class="ph ph-trash mr-1"></i> Excluir todas
+              </button>
+            </form>
+          </div>
         </div>
 
         {% for s in g.songs %}
