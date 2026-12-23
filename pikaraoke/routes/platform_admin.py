@@ -841,3 +841,44 @@ def catalog_replace_song(song_id: str):
     q = request.form.get("q", "")
     page = request.form.get("page", 1)
     return redirect(url_for("platform_admin.catalog_list", status=status, q=q, page=page))
+
+
+@bp.route("/catalogo/revalidar/<song_id>", methods=["POST"])
+def catalog_revalidate_song(song_id: str):
+    """Re-check availability and embeddable status for all versions of a single song (1 API unit)."""
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    cfg = current_app.config["APP_CONFIG"]
+    with session_scope() as db:
+        song = db.get(Song, song_id)
+        if song is None:
+            return jsonify({"ok": False, "error": "Música não encontrada."}), 404
+        vids = [v.youtube_video_id for v in song.versions]
+        if vids:
+            yt = YouTubeService(cfg)
+            fetched = yt.fetch_videos_batch(db, vids)
+            now = utcnow()
+            for v in song.versions:
+                meta = fetched.get(v.youtube_video_id)
+                if not meta:
+                    v.availability_status = "unavailable"
+                    v.embeddable = False
+                else:
+                    v.embeddable = bool(meta.get("embeddable", False))
+                    v.availability_status = (
+                        meta.get("availability_status")
+                        or ("available" if v.embeddable else "unavailable")
+                    )
+                    if meta.get("duration_seconds") is not None:
+                        v.duration_seconds = meta["duration_seconds"]
+                    if meta.get("youtube_title"):
+                        v.youtube_title = sanitize_text(meta["youtube_title"], 240)
+                v.last_validated_at = now
+                v.updated_at = now
+    if request.is_json:
+        return jsonify({"ok": True})
+    status = request.form.get("status", "all")
+    q = request.form.get("q", "")
+    page = request.form.get("page", 1)
+    return redirect(url_for("platform_admin.catalog_list", status=status, q=q, page=page))

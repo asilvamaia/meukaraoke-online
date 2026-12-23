@@ -285,6 +285,8 @@
             <span class="tag is-small">{{ song.primary.version_type_label }}</span>
             {% if song.primary.availability_status == 'available' and song.primary.embeddable %}
               <span class="tag is-small is-success is-light">Disponível</span>
+            {% elif not song.primary.embeddable %}
+              <span class="tag is-small is-danger is-light" title="O dono do vídeo desativou incorporação em sites externos">Bloqueado p/ TV</span>
             {% else %}
               <span class="tag is-small is-danger is-light">Indisponível</span>
             {% endif %}
@@ -309,6 +311,15 @@
             <i class="ph ph-play mr-1"></i> YouTube
           </a>
           {% endif %}
+          <form method="post" action="{{ url_for('platform_admin.catalog_revalidate_song', song_id=song.id) }}" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="status" value="{{ status }}">
+            <input type="hidden" name="q" value="{{ q }}">
+            <input type="hidden" name="page" value="{{ page }}">
+            <button type="submit" class="button is-small is-primary is-light" title="Tentar validar este vídeo novamente no YouTube (1 unidade)">
+              <i class="ph ph-arrow-counter-clockwise mr-1"></i> Revalidar
+            </button>
+          </form>
           <button
             type="button"
             class="button is-small is-info {% if song.primary and song.primary.availability_status == 'available' and song.primary.embeddable %}is-light{% endif %} js-find-replace"
