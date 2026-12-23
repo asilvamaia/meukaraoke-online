@@ -96,7 +96,9 @@ def upgrade() -> None:
             sa.Column("first_requested_at", sa.DateTime(), nullable=False),
             sa.Column("last_requested_at", sa.DateTime(), nullable=False),
         )
-        op.create_index("ix_unmet_demands_normalized_query", "unmet_demands", ["normalized_query"])
+        op.create_index(
+            "ix_unmet_demands_normalized_query", "unmet_demands", ["normalized_query"], unique=True
+        )
         op.create_index("ix_unmet_demands_priority_score", "unmet_demands", ["priority_score"])
         op.create_index("ix_unmet_demands_status", "unmet_demands", ["status"])
         op.create_index("ix_unmet_demands_last_requested_at", "unmet_demands", ["last_requested_at"])
@@ -188,7 +190,9 @@ def upgrade() -> None:
             sa.Column("expires_at", sa.DateTime(), nullable=False),
             sa.Column("created_at", sa.DateTime(), nullable=False),
         )
-        op.create_index("ix_room_retrospectives_share_token", "room_retrospectives", ["share_token"])
+        op.create_index(
+            "ix_room_retrospectives_share_token", "room_retrospectives", ["share_token"], unique=True
+        )
         op.create_index("ix_room_retrospectives_expires_at", "room_retrospectives", ["expires_at"])
 
     if not _has_table("normalization_rules"):
@@ -205,7 +209,9 @@ def upgrade() -> None:
             sa.Column("replacements_json", sa.Text(), nullable=False, server_default="[]"),
             sa.Column("updated_at", sa.DateTime(), nullable=False),
         )
-        op.create_index("ix_normalization_rules_source_ref", "normalization_rules", ["source_ref"])
+        op.create_index(
+            "ix_normalization_rules_source_ref", "normalization_rules", ["source_ref"], unique=True
+        )
 
     if not _has_table("device_metrics"):
         op.create_table(

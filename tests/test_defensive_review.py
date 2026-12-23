@@ -236,7 +236,7 @@ def test_alembic_0003_upgrade_downgrade_roundtrip(tmp_path):
     exe = sys.executable
 
     r1 = subprocess.run([exe, "-m", "alembic", "upgrade", "head"], env=env, capture_output=True, text=True)
-    assert r1.returncode == 0, r1.stderr
+    assert r1.returncode == 0, f"upgrade failed:\nSTDOUT:\n{r1.stdout}\nSTDERR:\n{r1.stderr}"
 
     r2 = subprocess.run(
         [exe, "-m", "alembic", "downgrade", "0002_intelligent_catalog"],
@@ -244,7 +244,7 @@ def test_alembic_0003_upgrade_downgrade_roundtrip(tmp_path):
         capture_output=True,
         text=True,
     )
-    assert r2.returncode == 0, r2.stderr
+    assert r2.returncode == 0, f"downgrade failed:\nSTDOUT:\n{r2.stdout}\nSTDERR:\n{r2.stderr}"
 
     r3 = subprocess.run([exe, "-m", "alembic", "upgrade", "head"], env=env, capture_output=True, text=True)
-    assert r3.returncode == 0, r3.stderr
+    assert r3.returncode == 0, f"re-upgrade failed:\nSTDOUT:\n{r3.stdout}\nSTDERR:\n{r3.stderr}"

@@ -10,6 +10,7 @@ songs/
 qrcode.png
 .DS_Store
 *.ini
+!alembic.ini
 docker-compose.yml
 /.idea/
 .coverage
