@@ -541,7 +541,7 @@
           enqBtn.classList.add("is-success");
           enqBtn.disabled = false;
         }, 2200);
-        window.mkoToast(data.message || "Música adicionada à fila!", "success");
+        // Socket.IO notification already announces "<Pessoa> adicionou '<Música>' à fila!"
         if (data.snapshot) {
           snapshot = data.snapshot;
           renderSnapshot();

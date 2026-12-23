@@ -67,6 +67,22 @@ class Config:
     max_content_length: int
     log_level: str
     catalog_auto_sync_days: int = 15
+    # Feature flags (all toggleable via environment without reverting code)
+    ff_search_analytics: bool = True
+    ff_local_autocomplete: bool = True
+    ff_version_ratings: bool = True
+    ff_local_profile: bool = True
+    ff_turn_alerts: bool = True
+    ff_retrospective: bool = True
+    ff_feedback: bool = True
+    ff_status_page: bool = True
+    ff_admin_alerts: bool = True
+    ff_auto_approve_organic: bool = False
+    retrospective_ttl_hours: int = 48
+    version_rating_min_samples: int = 3
+    search_negative_cache_minutes: int = 30
+    catalog_default_song_duration_s: int = 220
+    data_retention_days: int = 90
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -133,4 +149,19 @@ class Config:
             max_content_length=_env_int("MAX_CONTENT_LENGTH", 512 * 1024),  # 512 KB
             log_level=os.environ.get("LOG_LEVEL", "INFO").strip().upper(),
             catalog_auto_sync_days=max(0, min(90, _env_int("CATALOG_AUTO_SYNC_DAYS", 15))),
+            ff_search_analytics=_env_bool("FF_SEARCH_ANALYTICS", True),
+            ff_local_autocomplete=_env_bool("FF_LOCAL_AUTOCOMPLETE", True),
+            ff_version_ratings=_env_bool("FF_VERSION_RATINGS", True),
+            ff_local_profile=_env_bool("FF_LOCAL_PROFILE", True),
+            ff_turn_alerts=_env_bool("FF_TURN_ALERTS", True),
+            ff_retrospective=_env_bool("FF_RETROSPECTIVE", True),
+            ff_feedback=_env_bool("FF_FEEDBACK", True),
+            ff_status_page=_env_bool("FF_STATUS_PAGE", True),
+            ff_admin_alerts=_env_bool("FF_ADMIN_ALERTS", True),
+            ff_auto_approve_organic=_env_bool("FF_AUTO_APPROVE_ORGANIC", False),
+            retrospective_ttl_hours=max(1, min(720, _env_int("RETROSPECTIVE_TTL_HOURS", 48))),
+            version_rating_min_samples=max(1, min(50, _env_int("VERSION_RATING_MIN_SAMPLES", 3))),
+            search_negative_cache_minutes=max(1, min(1440, _env_int("SEARCH_NEGATIVE_CACHE_MINUTES", 30))),
+            catalog_default_song_duration_s=max(60, min(600, _env_int("CATALOG_DEFAULT_SONG_DURATION_S", 220))),
+            data_retention_days=max(7, min(365, _env_int("DATA_RETENTION_DAYS", 90))),
         )

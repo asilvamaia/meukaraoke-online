@@ -392,6 +392,12 @@ class SongVersion(Base):
     )
     playback_error_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     play_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, index=True)
+    success_play_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_preferred: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
+    quality_score: Mapped[float | None] = mapped_column(Float, nullable=True, index=True)
+    quality_label: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="Qualidade ainda não determinada"
+    )
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
     updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
 
@@ -446,3 +452,161 @@ class ValidationJob(Base):
     error_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     started_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
     completed_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+# ============================================================
+# Post-Test Evolution Models (Etapas 1..7)
+# ============================================================
+
+
+class SearchLog(Base):
+    """Privacy-safe aggregated search telemetry (never stores IP, cookies, or session tokens)."""
+
+    __tablename__ = "search_logs"
+    __table_args__ = (
+        Index("ix_search_logs_created_norm", "created_at", "normalized_query"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    normalized_query: Mapped[str] = mapped_column(String(160), nullable=False, index=True)
+    room_hash: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    local_results_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="catalog_local")
+    external_called: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    served_locally: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    added_to_queue: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    response_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    had_error: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow, index=True)
+
+
+class UnmetDemand(Base):
+    """Grouped 'Músicas não encontradas' requests prioritized across distinct parties."""
+
+    __tablename__ = "unmet_demands"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    normalized_query: Mapped[str] = mapped_column(String(160), unique=True, nullable=False, index=True)
+    display_query: Mapped[str] = mapped_column(String(160), nullable=False)
+    artist_hint: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    request_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    distinct_rooms_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    seen_room_hashes: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    priority_score: Mapped[float] = mapped_column(Float, nullable=False, default=1.0, index=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="open", index=True)
+    resolved_song_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("songs.id", ondelete="SET NULL"), nullable=True
+    )
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    first_requested_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    last_requested_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow, index=True)
+
+
+class VersionRating(Base):
+    """Participant feedback on karaoke VIDEO quality (strictly separate from singer voting)."""
+
+    __tablename__ = "version_ratings"
+    __table_args__ = (
+        UniqueConstraint("playback_id", "participant_id", name="uq_version_rating_playback_participant"),
+        Index("ix_version_ratings_video_created", "video_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    room_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("rooms.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    playback_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    video_id: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    participant_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("participants.id", ondelete="CASCADE"), nullable=False
+    )
+    category: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    is_positive: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    comment: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    resolved_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class AdminAlert(Base):
+    """Deduplicated operational alert center for /plataforma."""
+
+    __tablename__ = "admin_alerts"
+    __table_args__ = (
+        Index("ix_admin_alerts_active_key", "alert_key", "resolved_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    alert_key: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    category: Mapped[str] = mapped_column(String(32), nullable=False, default="system")
+    severity: Mapped[str] = mapped_column(String(16), nullable=False, default="warning")
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    occurrences: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    first_seen_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    last_seen_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    resolved_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class UserFeedback(Base):
+    """Optional non-intrusive feedback/bug reports submitted by participants or hosts."""
+
+    __tablename__ = "user_feedback"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    category: Mapped[str] = mapped_column(String(32), nullable=False, default="other", index=True)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    contact: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    device_hint: Mapped[str] = mapped_column(String(64), nullable=False, default="Desconhecido")
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="new", index=True)
+    admin_notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow, index=True)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class RoomRetrospective(Base):
+    """Read-only post-party summary & shareable card data with configurable expiry (default 48h)."""
+
+    __tablename__ = "room_retrospectives"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    room_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("rooms.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+    share_token: Mapped[str] = mapped_column(String(48), unique=True, nullable=False, index=True)
+    summary_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    hide_participants: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    expires_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, index=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class NormalizationRule(Base):
+    """Per-source normalization rules persisted for playlists/channels (e.g., Anitta playlist)."""
+
+    __tablename__ = "normalization_rules"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    source_ref: Mapped[str] = mapped_column(String(500), unique=True, nullable=False, index=True)
+    default_artist: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    default_genre: Mapped[str] = mapped_column(String(60), nullable=False, default="")
+    default_language: Mapped[str] = mapped_column(String(16), nullable=False, default="pt-BR")
+    default_version_type: Mapped[str] = mapped_column(String(32), nullable=False, default="")
+    strip_prefixes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    strip_suffixes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    replacements_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class DeviceMetric(Base):
+    """Aggregated coarse OS/browser counts (privacy-safe, zero fingerprinting)."""
+
+    __tablename__ = "device_metrics"
+    __table_args__ = (
+        UniqueConstraint("day_key", "platform", "browser", name="uq_device_metric_day_plat_br"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    day_key: Mapped[str] = mapped_column(String(10), nullable=False, index=True)
+    platform: Mapped[str] = mapped_column(String(32), nullable=False, default="Desconhecido")
+    browser: Mapped[str] = mapped_column(String(32), nullable=False, default="Desconhecido")
+    count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
