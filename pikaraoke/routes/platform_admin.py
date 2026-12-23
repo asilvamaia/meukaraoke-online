@@ -750,9 +750,10 @@ def catalog_delete_song(song_id: str):
             if vids:
                 db.execute(delete(QueueItem).where(QueueItem.video_id.in_(vids)))
                 db.execute(delete(Favorite).where(Favorite.video_id.in_(vids)))
-                db.execute(delete(SongVersion).where(SongVersion.song_id == song.id))
-                db.execute(delete(SongReference).where(SongReference.video_id.in_(vids)))
             db.delete(song)
+            db.flush()
+            if vids:
+                db.execute(delete(SongReference).where(SongReference.video_id.in_(vids)))
     status = request.form.get("status", "all")
     q = request.form.get("q", "")
     page = request.form.get("page", 1)
@@ -766,7 +767,7 @@ def catalog_delete_song(song_id: str):
 
 @bp.route("/catalogo/substitutas/<song_id>", methods=["GET"])
 def catalog_find_replacements(song_id: str):
-    """Search YouTube Data API for available karaoke replacements for a song."""
+    """Search YouTube Data API for available karaoke replacements WITHOUT polluting the catalog."""
     if not _is_platform_admin():
         return jsonify({"ok": False, "error": "Não autorizado."}), 401
     cfg = current_app.config["APP_CONFIG"]
@@ -776,36 +777,117 @@ def catalog_find_replacements(song_id: str):
             return jsonify({"ok": False, "error": "Música não encontrada."}), 404
         existing_vids = {v.youtube_video_id for v in song.versions}
         query = f"{song.title} {song.artist or ''} karaoke".strip()
+        if not cfg.youtube_api_key:
+            return jsonify(
+                {
+                    "ok": True,
+                    "query": query,
+                    "quota_warning": "YOUTUBE_API_KEY não configurada no servidor.",
+                    "candidates": [],
+                }
+            )
+        from pikaraoke.services.youtube_service import (
+            parse_iso8601_duration,
+            record_quota_usage,
+            try_reserve_search_quota,
+        )
+
+        if not try_reserve_search_quota(db, cfg):
+            return jsonify(
+                {
+                    "ok": True,
+                    "query": query,
+                    "quota_warning": "Cota diária de pesquisas externas no YouTube atingida.",
+                    "candidates": [],
+                }
+            )
         yt = YouTubeService(cfg)
-        res = yt.search_external(db, query, include_non_karaoke=False, max_results=12)
+        try:
+            search_data = yt._request_json(
+                "search",
+                {
+                    "part": "snippet",
+                    "type": "video",
+                    "videoEmbeddable": "true",
+                    "q": query,
+                    "maxResults": 15,
+                },
+            )
+        except Exception as exc:
+            logging.error("Replacement search.list failed: %s", exc)
+            record_quota_usage(db, api_errors=1)
+            return jsonify(
+                {
+                    "ok": True,
+                    "query": query,
+                    "quota_warning": "API do YouTube temporariamente indisponível.",
+                    "candidates": [],
+                }
+            )
+        video_ids = [
+            it["id"]["videoId"]
+            for it in search_data.get("items", [])
+            if isinstance(it.get("id"), dict)
+            and it["id"].get("videoId")
+            and it["id"]["videoId"] not in existing_vids
+        ]
+        if not video_ids:
+            return jsonify({"ok": True, "query": query, "quota_warning": None, "candidates": []})
+        try:
+            vd = yt._request_json(
+                "videos",
+                {
+                    "part": "snippet,contentDetails,status",
+                    "id": ",".join(video_ids[:50]),
+                },
+            )
+            record_quota_usage(db, general_units=1)
+        except Exception as exc:
+            logging.error("Replacement videos.list failed: %s", exc)
+            record_quota_usage(db, api_errors=1)
+            return jsonify(
+                {
+                    "ok": True,
+                    "query": query,
+                    "quota_warning": "Erro ao validar candidatos no YouTube.",
+                    "candidates": [],
+                }
+            )
         title_tokens = [
             tok for tok in normalize_search_text(song.title).split() if len(tok) >= 3
         ]
         karaoke_words = ("karaoke", "playback", "instrumental", "versao karaoke", "sing along")
         candidates = []
-        for item in res.get("results", []):
-            vid = item.get("video_id") or item.get("youtube_video_id") or ""
-            if not vid or vid in existing_vids:
+        for item in vd.get("items", []):
+            vid = item.get("id") or ""
+            st = item.get("status", {})
+            if st.get("privacyStatus") != "public" or not st.get("embeddable", False):
                 continue
-            raw_cand_title = item.get("youtube_title") or item.get("title") or ""
+            sn = item.get("snippet", {})
+            raw_cand_title = (sn.get("title") or "").strip()
             norm_cand = normalize_search_text(raw_cand_title)
             if not any(kw in norm_cand for kw in karaoke_words):
                 continue
             if title_tokens and not any(tok in norm_cand for tok in title_tokens):
                 continue
-            dur_s = item.get("duration_seconds") or 0
-            dur_fmt = item.get("duration") or (
-                f"{dur_s // 60}:{dur_s % 60:02d}" if dur_s > 0 else "—"
+            dur_s = parse_iso8601_duration(item.get("contentDetails", {}).get("duration")) or 0
+            if dur_s and (dur_s < 45 or dur_s > 720):
+                continue
+            dur_fmt = f"{dur_s // 60}:{dur_s % 60:02d}" if dur_s > 0 else "—"
+            thumbs = sn.get("thumbnails") or {}
+            thumb_url = (
+                (thumbs.get("medium") or {}).get("url")
+                or (thumbs.get("high") or {}).get("url")
+                or f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
             )
             candidates.append(
                 {
                     "youtube_video_id": vid,
                     "title": raw_cand_title or vid,
-                    "channel": item.get("artist") or item.get("channel") or "",
+                    "channel": sn.get("channelTitle") or "",
                     "duration": dur_fmt,
                     "duration_seconds": dur_s,
-                    "thumbnail": item.get("thumbnail")
-                    or f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
+                    "thumbnail": thumb_url,
                     "youtube_url": f"https://www.youtube.com/watch?v={vid}",
                 }
             )
@@ -815,7 +897,7 @@ def catalog_find_replacements(song_id: str):
         {
             "ok": True,
             "query": query,
-            "quota_warning": res.get("quota_warning"),
+            "quota_warning": None,
             "candidates": candidates,
         }
     )
@@ -932,9 +1014,10 @@ def catalog_duplicates_keep():
                 if vids:
                     db.execute(delete(QueueItem).where(QueueItem.video_id.in_(vids)))
                     db.execute(delete(Favorite).where(Favorite.video_id.in_(vids)))
-                    db.execute(delete(SongVersion).where(SongVersion.song_id == song.id))
-                    db.execute(delete(SongReference).where(SongReference.video_id.in_(vids)))
                 db.delete(song)
+                db.flush()
+                if vids:
+                    db.execute(delete(SongReference).where(SongReference.video_id.in_(vids)))
     return redirect(url_for("platform_admin.catalog_duplicates"))
 
 
