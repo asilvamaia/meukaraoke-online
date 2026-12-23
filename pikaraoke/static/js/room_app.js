@@ -201,6 +201,7 @@
   }
 
   function renderSnapshot() {
+    window.dispatchEvent(new CustomEvent("mko:snapshot", { detail: snapshot }));
     const np = snapshot.now_playing || {};
     const queue = snapshot.queue || [];
     const me = snapshot.me || {};

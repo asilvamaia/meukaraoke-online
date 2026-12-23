@@ -262,9 +262,10 @@
     <div class="box p-4 mb-4">
       <form id="search-form">
         <div class="field has-addons mb-2">
-          <div class="control is-expanded has-icons-left">
+          <div class="control is-expanded has-icons-left" style="position: relative;">
             <input id="search-input" class="input is-medium" type="search" placeholder="Buscar música, artista ou colar link do YouTube..." autocomplete="off">
             <span class="icon is-left"><i class="ph ph-magnifying-glass"></i></span>
+            <div id="search-autocomplete" class="mko-ac-dropdown" style="display: none;"></div>
           </div>
           <div class="control">
             <button id="btn-search-submit" type="submit" class="button is-primary is-medium has-text-weight-bold">
@@ -452,6 +453,9 @@
         <a href="{{ url_for('rooms.tv_view', code=room_code) }}" target="_blank" class="button is-info is-small">
           <span class="icon"><i class="ph ph-television"></i></span><span>Abrir TV</span>
         </a>
+        <button type="button" id="btn-host-retrospective" class="button is-primary is-light is-small has-text-weight-bold">
+          <span class="icon"><i class="ph ph-sparkle"></i></span><span>Retrospectiva</span>
+        </button>
       </div>
       {% if tv_pin %}
       <div class="notification is-info is-light is-size-7 mt-3 mb-0">
@@ -557,6 +561,200 @@
     </div>
   </div>
 </div>
+
+<!-- Barra compacta: Perfil Local, Avisos de Vez, Avaliar Versão e Feedback -->
+<div class="has-text-centered mb-4 px-2">
+  <div class="buttons is-centered are-small mb-1">
+    <button type="button" id="btn-open-profile" class="button is-light">
+      <span class="icon"><i class="ph ph-user-circle"></i></span><span>Perfil Local</span>
+    </button>
+    <button type="button" id="btn-toggle-turn-alerts" class="button is-light">
+      <span class="icon"><i class="ph ph-bell-ringing"></i></span><span>Avisos on</span>
+    </button>
+    <button type="button" id="btn-open-rate-version" class="button is-info is-light" style="display: none;">
+      <span class="icon"><i class="ph ph-star"></i></span><span>Avaliar versão</span>
+    </button>
+    <button type="button" id="btn-open-feedback" class="button is-light">
+      <span class="icon"><i class="ph ph-chat-dots"></i></span><span>Sugestão / Problema</span>
+    </button>
+  </div>
+  <a href="/status" target="_blank" rel="noopener noreferrer" class="is-size-7" style="opacity: 0.68;">Status do sistema</a>
+</div>
+
+<!-- Modal: Avaliar qualidade da versão (separada da nota do cantor) -->
+<div id="rate-version-modal" class="modal">
+  <div class="modal-background js-mko-modal-close"></div>
+  <div class="modal-card" style="max-width: 440px; width: calc(100% - 1.5rem);">
+    <header class="modal-card-head">
+      <p class="modal-card-title is-size-5 has-text-weight-bold">Como estava esta versão?</p>
+      <button type="button" class="delete js-mko-modal-close" aria-label="Fechar"></button>
+    </header>
+    <form id="rate-version-form">
+      <section class="modal-card-body">
+        <p class="is-size-7 mb-3" id="rate-version-song-label"></p>
+        <div class="field">
+          <div class="select is-fullwidth">
+            <select id="rate-version-category">
+              <option value="good">✅ Boa versão</option>
+              <option value="bad_audio">🔊 Áudio ruim</option>
+              <option value="wrong_lyrics">📝 Letra incorreta</option>
+              <option value="desync_lyrics">⏱️ Letra dessincronizada</option>
+              <option value="has_vocals">🎤 Contém voz original</option>
+              <option value="wrong_song">❓ Música incorreta</option>
+              <option value="bad_video">📺 Qualidade de imagem ruim</option>
+              <option value="failed_play">⚠️ Vídeo não reproduziu</option>
+              <option value="other">Outro problema</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <textarea id="rate-version-comment" class="textarea is-small" maxlength="300" placeholder="Comentário opcional (máx. 300 caracteres)"></textarea>
+        </div>
+        <p class="is-size-7" style="opacity:0.7;">Esta avaliação é sobre o vídeo de karaokê e não altera a nota do cantor.</p>
+      </section>
+      <footer class="modal-card-foot is-justify-content-flex-end" style="gap: 0.5rem;">
+        <button type="button" class="button is-light js-mko-modal-close">Fechar</button>
+        <button type="submit" class="button is-primary has-text-weight-bold">Enviar avaliação</button>
+      </footer>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Feedback dos usuários -->
+<div id="feedback-modal" class="modal">
+  <div class="modal-background js-mko-modal-close"></div>
+  <div class="modal-card" style="max-width: 440px; width: calc(100% - 1.5rem);">
+    <header class="modal-card-head">
+      <p class="modal-card-title is-size-5 has-text-weight-bold">Enviar sugestão ou problema</p>
+      <button type="button" class="delete js-mko-modal-close" aria-label="Fechar"></button>
+    </header>
+    <form id="feedback-form">
+      <section class="modal-card-body">
+        <div class="field">
+          <div class="select is-fullwidth">
+            <select id="fb-category">
+              <option value="suggestion">Sugestão de melhoria</option>
+              <option value="tv">Problema na TV</option>
+              <option value="mobile">Problema no celular</option>
+              <option value="playback">Problema na reprodução</option>
+              <option value="search">Problema na pesquisa</option>
+              <option value="queue">Problema na fila</option>
+              <option value="other">Outro</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <textarea id="fb-message" class="textarea is-small" required maxlength="1200" placeholder="Conte brevemente o que aconteceu ou sua sugestão..."></textarea>
+        </div>
+        <div class="field">
+          <input id="fb-contact" class="input is-small" type="text" maxlength="120" placeholder="Contato opcional (e-mail ou WhatsApp)">
+        </div>
+      </section>
+      <footer class="modal-card-foot is-justify-content-flex-end" style="gap: 0.5rem;">
+        <button type="button" class="button is-light js-mko-modal-close">Fechar</button>
+        <button type="submit" class="button is-primary has-text-weight-bold">Enviar</button>
+      </footer>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Perfil Local sem Cadastro (IndexedDB) -->
+<div id="profile-modal" class="modal">
+  <div class="modal-background js-mko-modal-close"></div>
+  <div class="modal-card" style="max-width: 440px; width: calc(100% - 1.5rem);">
+    <header class="modal-card-head">
+      <p class="modal-card-title is-size-5 has-text-weight-bold">Perfil Local (sem cadastro)</p>
+      <button type="button" class="delete js-mko-modal-close" aria-label="Fechar"></button>
+    </header>
+    <form id="profile-form">
+      <section class="modal-card-body">
+        <p class="is-size-7 mb-3" style="opacity:0.75;">Salvo apenas neste dispositivo. Limpar os dados do navegador remove este perfil.</p>
+        <div class="field">
+          <label class="label is-size-7">Apelido</label>
+          <input id="prof-nickname" class="input is-small" type="text" maxlength="40">
+        </div>
+        <div class="columns is-mobile">
+          <div class="column">
+            <label class="label is-size-7">Avatar</label>
+            <div class="select is-small is-fullwidth">
+              <select id="prof-avatar">
+                <option value="🎤">🎤 Microfone</option>
+                <option value="⭐">⭐ Estrela</option>
+                <option value="🎵">🎵 Música</option>
+                <option value="🎉">🎉 Festa</option>
+                <option value="🔥">🔥 Fogo</option>
+              </select>
+            </div>
+          </div>
+          <div class="column">
+            <label class="label is-size-7">Cor</label>
+            <input id="prof-color" class="input is-small" type="color" value="#6828ab">
+          </div>
+        </div>
+        <div class="buttons are-small mt-3">
+          <button type="button" id="btn-prof-export" class="button is-link is-light">Exportar JSON</button>
+          <button type="button" id="btn-prof-clear" class="button is-danger is-light">Apagar dados locais</button>
+        </div>
+      </section>
+      <footer class="modal-card-foot is-justify-content-flex-end" style="gap: 0.5rem;">
+        <button type="button" class="button is-light js-mko-modal-close">Fechar</button>
+        <button type="submit" class="button is-primary has-text-weight-bold">Salvar perfil</button>
+      </footer>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Retrospectiva da Festa (Anfitrião) -->
+<div id="retro-modal" class="modal">
+  <div class="modal-background js-mko-modal-close"></div>
+  <div class="modal-card" style="max-width: 460px; width: calc(100% - 1.5rem);">
+    <header class="modal-card-head">
+      <p class="modal-card-title is-size-5 has-text-weight-bold">Retrospectiva da Festa</p>
+      <button type="button" class="delete js-mko-modal-close" aria-label="Fechar"></button>
+    </header>
+    <section class="modal-card-body">
+      <div id="retro-link-box"></div>
+    </section>
+    <footer class="modal-card-foot is-justify-content-flex-end">
+      <button type="button" class="button is-light js-mko-modal-close">Fechar</button>
+    </footer>
+  </div>
+</div>
+
+<style>
+  .mko-ac-dropdown {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 60;
+    background: #ffffff;
+    border: 1.5px solid #cab3e8;
+    border-radius: 12px;
+    box-shadow: 0 10px 24px rgba(41, 25, 63, 0.14);
+    margin-top: 4px;
+    overflow: hidden;
+  }
+  html[data-theme="dark"] .mko-ac-dropdown {
+    background: #231538;
+    border-color: #593b85;
+  }
+  .mko-ac-item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 0.6rem 0.9rem;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid rgba(104, 40, 171, 0.08);
+    color: #29193f;
+    cursor: pointer;
+    font-size: 0.9rem;
+  }
+  html[data-theme="dark"] .mko-ac-item { color: #f4ecff; }
+  .mko-ac-item:hover { background: rgba(104, 40, 171, 0.09); }
+  .mko-ac-item:last-child { border-bottom: 0; }
+</style>
 {% endblock %}
 
 {% block scripts %}
@@ -567,5 +765,6 @@
     initialSnapshot: {{ snapshot | tojson }}
   };
 </script>
-<script src="{{ url_for('static', filename='js/room_app.js') }}"></script>
+<script src="{{ url_for('static', filename='js/room_app.js', v='2') }}"></script>
+<script src="{{ url_for('static', filename='js/evolution_ui.js', v='1') }}"></script>
 {% endblock %}

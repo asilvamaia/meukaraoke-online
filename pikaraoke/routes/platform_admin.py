@@ -459,7 +459,36 @@ def catalog_import_playlist():
     url = str((data or {}).get("playlist_url", "")).strip()
     genre = sanitize_text((data or {}).get("genre"), 60) or None
     existing_id = str((data or {}).get("import_id", "")).strip() or None
+    def_artist = sanitize_text((data or {}).get("default_artist"), 120)
+    strip_prefixes = sanitize_text((data or {}).get("strip_prefixes"), 300)
+    strip_suffixes = sanitize_text((data or {}).get("strip_suffixes"), 300)
     with session_scope() as db:
+        if url and (def_artist or strip_prefixes or strip_suffixes):
+            from pikaraoke.models import NormalizationRule
+
+            rule = db.execute(
+                select(NormalizationRule).where(NormalizationRule.source_ref == url[:500])
+            ).scalar_one_or_none()
+            if rule is None:
+                rule = NormalizationRule(
+                    source_ref=url[:500],
+                    default_artist=def_artist,
+                    default_genre=genre or "",
+                    strip_prefixes=strip_prefixes,
+                    strip_suffixes=strip_suffixes,
+                )
+                db.add(rule)
+            else:
+                if def_artist:
+                    rule.default_artist = def_artist
+                if genre:
+                    rule.default_genre = genre
+                if strip_prefixes:
+                    rule.strip_prefixes = strip_prefixes
+                if strip_suffixes:
+                    rule.strip_suffixes = strip_suffixes
+                rule.updated_at = utcnow()
+            db.flush()
         imp = YouTubeService(cfg).import_playlist(
             db, url, genre=genre, max_pages=2, existing_import_id=existing_id
         )
