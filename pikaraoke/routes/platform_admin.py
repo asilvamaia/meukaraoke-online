@@ -46,6 +46,7 @@ from pikaraoke.services.catalog_service import (
     VERSION_TYPE_LABELS,
     export_catalog_json,
     get_catalog_metrics,
+    get_saved_sources,
     import_csv_or_json,
     merge_songs,
     normalize_search_text,
@@ -115,6 +116,7 @@ def dashboard():
         catalog_count = db.execute(select(func.count(SongReference.video_id))).scalar_one()
         quota_data = get_quota_status(db, cfg)
         catalog_metrics = get_catalog_metrics(db)
+        saved_sources = get_saved_sources(db, cfg.catalog_auto_sync_days)
         recent_imports = (
             db.execute(select(CatalogImport).order_by(CatalogImport.created_at.desc()).limit(10))
             .scalars()
@@ -249,6 +251,8 @@ def dashboard():
         validation_jobs=jobs_list,
         pending_songs=pending_list,
         catalog_songs=songs_list,
+        saved_sources=saved_sources,
+        auto_sync_days=cfg.catalog_auto_sync_days,
         genres=GENRE_DEFINITIONS,
         version_types=VERSION_TYPE_LABELS,
         logs=list(_LOG_RING)[-40:],
@@ -563,6 +567,33 @@ def catalog_validate_batch():
     if request.is_json:
         return jsonify(res)
     return redirect(url_for("platform_admin.dashboard") + "#catalogo")
+
+
+@bp.route("/catalogo/sincronizar-fonte", methods=["POST"])
+def catalog_sync_source():
+    """Manually re-sync a saved YouTube playlist or channel source (deduplicating existing songs)."""
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    cfg = current_app.config["APP_CONFIG"]
+    source_type = str(request.form.get("source_type", "")).strip()
+    source_ref = str(request.form.get("source_ref", "")).strip()
+    if source_type not in ("playlist", "channel_popular") or not source_ref.startswith(("http://", "https://")):
+        return jsonify({"ok": False, "error": "Fonte inválida."}), 400
+    with session_scope() as db:
+        yt = YouTubeService(cfg)
+        if source_type == "playlist":
+            imp = yt.import_playlist(db, source_ref)
+        else:
+            imp = yt.import_channel_popular(db, source_ref, top_n=100)
+        res = {
+            "ok": imp.status == "completed",
+            "imported_count": imp.imported_count,
+            "duplicate_count": imp.duplicate_count,
+        }
+    if request.is_json:
+        return jsonify(res)
+    return redirect(url_for("platform_admin.dashboard") + "#fontes-salvas")
 
 
 @bp.route("/catalogo/exportar", methods=["GET"])

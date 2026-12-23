@@ -429,6 +429,64 @@
       </div>
       {% endif %}
 
+      {% if saved_sources %}
+      <div id="fontes-salvas" class="pa-subcard mt-4">
+        <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap mb-2" style="gap: 0.5rem;">
+          <h3 class="title is-6 mb-0"><i class="ph ph-arrows-clockwise mr-1"></i> Fontes Salvas (Playlists &amp; Canais)</h3>
+          {% if auto_sync_days > 0 %}
+          <span class="tag is-success is-light is-small has-text-weight-bold">Auto-sync: a cada {{ auto_sync_days }} dias</span>
+          {% else %}
+          <span class="tag is-light is-small">Auto-sync: desativado</span>
+          {% endif %}
+        </div>
+        <div class="table-container mb-0">
+          <table class="table is-fullwidth is-narrow is-striped is-size-7">
+            <thead>
+              <tr>
+                <th>Tipo</th>
+                <th>Origem</th>
+                <th>Total Importado</th>
+                <th>Última Atualização</th>
+                <th>Próxima</th>
+                <th>Ação</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for src in saved_sources %}
+              <tr>
+                <td><span class="tag is-small">{{ src.source_label }}</span></td>
+                <td style="max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                  <a href="{{ src.source_ref }}" target="_blank" rel="noopener noreferrer" title="{{ src.source_ref }}">{{ src.short_name }}</a>
+                </td>
+                <td><strong>{{ src.total_imported }}</strong> <span class="pa-muted">({{ src.runs_count }}x)</span></td>
+                <td>{{ src.last_run_str }}</td>
+                <td>
+                  {% if src.due_for_sync %}
+                    <span class="tag is-small is-warning is-light">Pronta</span>
+                  {% elif src.days_left is not none %}
+                    em {{ src.days_left }} dia(s)
+                  {% else %}
+                    —
+                  {% endif %}
+                </td>
+                <td>
+                  <form method="post" action="{{ url_for('platform_admin.catalog_sync_source') }}" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="source_type" value="{{ src.source_type }}">
+                    <input type="hidden" name="source_ref" value="{{ src.source_ref }}">
+                    <button type="submit" class="button is-small is-info is-light has-text-weight-semibold">
+                      <i class="ph ph-arrows-clockwise mr-1"></i> Atualizar agora
+                    </button>
+                  </form>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+
       {% if imports %}
       <h3 class="title is-6 mt-4 mb-2">Histórico de Importações</h3>
       <div class="table-container">

@@ -19,7 +19,7 @@ from pikaraoke.routes import ALL_BLUEPRINTS
 from pikaraoke.routes.platform_admin import RingBufferHandler
 from pikaraoke.routes.socket_events import setup_socket_events
 from pikaraoke.security import RateLimiter, apply_security_headers, get_csp_nonce
-from pikaraoke.services.catalog_service import seed_initial_catalog
+from pikaraoke.services.catalog_service import get_saved_sources, seed_initial_catalog
 from pikaraoke.services.room_service import cleanup_expired_rooms
 from pikaraoke.services.youtube_service import YouTubeService
 
@@ -38,7 +38,9 @@ def _start_cleanup_worker(app: Flask, cfg: Config) -> None:
     def _worker() -> None:
         last_cleanup = 0.0
         last_validation = 0.0
+        last_source_sync = 0.0
         val_interval_s = max(1800, cfg.catalog_validation_interval_hours * 3600 // 4)
+        sync_check_interval_s = 6 * 3600  # check every 6 hours for 15-day due sources
         while True:
             time.sleep(60)
             try:
@@ -61,6 +63,30 @@ def _start_cleanup_worker(app: Flask, cfg: Config) -> None:
                                 max_videos=cfg.catalog_validation_batch_size,
                             )
                             last_validation = now_m
+                        if (
+                            cfg.catalog_enabled
+                            and cfg.youtube_api_key
+                            and cfg.catalog_auto_sync_days > 0
+                            and (now_m - last_source_sync) >= sync_check_interval_s
+                        ):
+                            last_source_sync = now_m
+                            due_sources = [
+                                s
+                                for s in get_saved_sources(db, cfg.catalog_auto_sync_days)
+                                if s["due_for_sync"]
+                            ]
+                            if due_sources:
+                                src = due_sources[0]
+                                yt = YouTubeService(cfg)
+                                if src["source_type"] == "playlist":
+                                    yt.import_playlist(db, src["source_ref"])
+                                elif src["source_type"] == "channel_popular":
+                                    yt.import_channel_popular(db, src["source_ref"], top_n=100)
+                                logging.info(
+                                    "Auto-synced due catalog source (%s): %s",
+                                    src["source_type"],
+                                    src["source_ref"],
+                                )
             except Exception as exc:
                 logging.debug("Background maintenance iteration error: %s", exc)
 

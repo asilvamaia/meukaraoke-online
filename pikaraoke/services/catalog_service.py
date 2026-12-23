@@ -823,3 +823,44 @@ def get_catalog_metrics(db: Session) -> dict[str, Any]:
         "external_search_calls": ext_searches,
         "local_hit_rate_pct": local_pct,
     }
+
+
+def get_saved_sources(db: Session, sync_interval_days: int = 15) -> list[dict[str, Any]]:
+    """Return unique saved YouTube playlists and channels derived from catalog_imports."""
+    rows = (
+        db.execute(
+            select(CatalogImport)
+            .where(CatalogImport.source_type.in_(("playlist", "channel_popular")))
+            .order_by(CatalogImport.created_at.desc())
+        )
+        .scalars()
+        .all()
+    )
+    now = utcnow()
+    grouped: dict[tuple[str, str], dict[str, Any]] = {}
+    for im in rows:
+        ref = (im.source_ref or "").strip()
+        if not ref.startswith(("http://", "https://")):
+            continue
+        key = (im.source_type, ref)
+        entry = grouped.get(key)
+        if entry is None:
+            age_days = (now - im.created_at).total_seconds() / 86400.0 if im.created_at else 999.0
+            days_left = max(0, int(sync_interval_days - age_days)) if sync_interval_days > 0 else None
+            due = bool(sync_interval_days > 0 and age_days >= sync_interval_days)
+            grouped[key] = {
+                "source_type": im.source_type,
+                "source_label": "Playlist" if im.source_type == "playlist" else "Canal (Em Alta)",
+                "source_ref": ref,
+                "short_name": ref.rstrip("/").split("/")[-2] if ref.rstrip("/").endswith("/videos") else (ref.split("list=")[-1][:18] if "list=" in ref else ref[:38]),
+                "last_run_at": im.created_at,
+                "last_run_str": im.created_at.strftime("%d/%m/%Y %H:%M") if im.created_at else "—",
+                "total_imported": int(im.imported_count or 0),
+                "runs_count": 1,
+                "days_left": days_left,
+                "due_for_sync": due,
+            }
+        else:
+            entry["total_imported"] += int(im.imported_count or 0)
+            entry["runs_count"] += 1
+    return list(grouped.values())

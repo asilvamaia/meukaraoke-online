@@ -66,6 +66,7 @@ class Config:
     cors_allowed_origins: list[str] | str
     max_content_length: int
     log_level: str
+    catalog_auto_sync_days: int = 15
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -131,4 +132,5 @@ class Config:
             cors_allowed_origins=cors_origins,
             max_content_length=_env_int("MAX_CONTENT_LENGTH", 512 * 1024),  # 512 KB
             log_level=os.environ.get("LOG_LEVEL", "INFO").strip().upper(),
+            catalog_auto_sync_days=max(0, min(90, _env_int("CATALOG_AUTO_SYNC_DAYS", 15))),
         )
