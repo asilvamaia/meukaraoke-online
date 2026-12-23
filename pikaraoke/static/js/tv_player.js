@@ -56,9 +56,8 @@
 
   function applyPreferences(prefs) {
     if (!prefs) return;
-    if (prefs.theme === "light" || prefs.theme === "dark") {
-      document.documentElement.setAttribute("data-theme", prefs.theme);
-    }
+    // TV screen is always kept in Dark Mode for best stage contrast
+    document.documentElement.setAttribute("data-theme", "dark");
     document.getElementById("tv-qr-img").style.display = prefs.hide_qr_code ? "none" : "block";
     document.getElementById("tv-url-block").style.display = prefs.hide_url ? "none" : "block";
     document.getElementById("qr-box").style.display = (prefs.hide_qr_code && prefs.hide_url) ? "none" : "flex";

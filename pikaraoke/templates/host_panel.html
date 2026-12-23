@@ -105,15 +105,6 @@
                   </select>
                 </div>
               </div>
-              <div class="column is-4">
-                <label class="label is-size-7">Tema da TV</label>
-                <div class="select is-fullwidth">
-                  <select name="theme">
-                    <option value="light" {% if prefs.theme != 'dark' %}selected{% endif %}>☀️ Modo Claro</option>
-                    <option value="dark" {% if prefs.theme == 'dark' %}selected{% endif %}>🌙 Modo Escuro</option>
-                  </select>
-                </div>
-              </div>
               <div class="column is-12">
                 <div class="is-flex is-flex-wrap-wrap" style="gap: 1rem;">
                   <label class="checkbox"><input type="checkbox" name="enable_fair_queue" {% if prefs.enable_fair_queue %}checked{% endif %}> Rodízio justo na fila</label>
@@ -240,7 +231,6 @@
       limit_user_songs_by: parseInt(fd.get("limit_user_songs_by") || "0", 10),
       score_mode: fd.get("score_mode"),
       bg_video_choice: fd.get("bg_video_choice"),
-      theme: fd.get("theme"),
       enable_fair_queue: fd.has("enable_fair_queue"),
       autoplay: fd.has("autoplay"),
       enable_reactions: fd.has("enable_reactions"),
