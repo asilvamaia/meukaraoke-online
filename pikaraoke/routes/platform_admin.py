@@ -1050,3 +1050,204 @@ def catalog_revalidate_song(song_id: str):
     q = request.form.get("q", "")
     page = request.form.get("page", 1)
     return redirect(url_for("platform_admin.catalog_list", status=status, q=q, page=page))
+
+
+# =====================================================================
+# Post-Test Evolution Admin Intelligence Routes (Etapas 1, 4, 5, 6)
+# =====================================================================
+
+
+@bp.route("/inteligencia", methods=["GET"])
+def intelligence_dashboard():
+    """Unified admin intelligence page: KPIs, Alerts, Unmet Demand, Quality, Feedback, Devices."""
+    if not _is_platform_admin():
+        return redirect(url_for("platform_admin.dashboard"))
+    from pikaraoke.models import AdminAlert, UnmetDemand, UserFeedback
+    from pikaraoke.services.evolution_service import build_admin_dashboard_analytics
+
+    cfg = current_app.config["APP_CONFIG"]
+    try:
+        days = int(request.args.get("days", 7))
+    except (TypeError, ValueError):
+        days = 7
+    if days not in (1, 7, 30, 90):
+        days = 7
+
+    with session_scope() as db:
+        analytics = build_admin_dashboard_analytics(db, days=days)
+        alerts = (
+            db.execute(
+                select(AdminAlert)
+                .where(AdminAlert.resolved_at.is_(None))
+                .order_by(AdminAlert.last_seen_at.desc())
+                .limit(50)
+            )
+            .scalars()
+            .all()
+        )
+        demands = (
+            db.execute(
+                select(UnmetDemand)
+                .order_by(UnmetDemand.priority_score.desc(), UnmetDemand.last_requested_at.desc())
+                .limit(80)
+            )
+            .scalars()
+            .all()
+        )
+        quality_versions = (
+            db.execute(
+                select(SongVersion)
+                .where(
+                    (SongVersion.quality_score.is_not(None))
+                    | (SongVersion.is_preferred.is_(True))
+                    | (SongVersion.playback_error_count > 0)
+                )
+                .order_by(SongVersion.quality_score.asc().nulls_last(), SongVersion.playback_error_count.desc())
+                .limit(60)
+            )
+            .scalars()
+            .all()
+        )
+        feedbacks = (
+            db.execute(select(UserFeedback).order_by(UserFeedback.created_at.desc()).limit(60))
+            .scalars()
+            .all()
+        )
+
+    if "mko_platform_csrf" not in session:
+        session["mko_platform_csrf"] = secrets.token_hex(16)
+
+    feature_flags = {
+        "search_analytics": cfg.ff_search_analytics,
+        "local_autocomplete": cfg.ff_local_autocomplete,
+        "version_ratings": cfg.ff_version_ratings,
+        "local_profile": cfg.ff_local_profile,
+        "turn_alerts": cfg.ff_turn_alerts,
+        "retrospective": cfg.ff_retrospective,
+        "feedback": cfg.ff_feedback,
+        "status_page": cfg.ff_status_page,
+        "admin_alerts": cfg.ff_admin_alerts,
+        "auto_approve_organic": cfg.ff_auto_approve_organic,
+    }
+    return render_template(
+        "platform_evolution.html",
+        site_title=APP_NAME,
+        csrf_token=session["mko_platform_csrf"],
+        analytics=analytics,
+        alerts=alerts,
+        demands=demands,
+        quality_versions=quality_versions,
+        feedbacks=feedbacks,
+        feature_flags=feature_flags,
+    )
+
+
+@bp.route("/inteligencia/exportar-csv", methods=["GET"])
+def export_report_csv():
+    """Export period-filtered analytics as formula-injection-safe CSV."""
+    if not _is_platform_admin():
+        return jsonify({"ok": False, "error": "Não autorizado."}), 401
+    import csv
+    import io
+    from pikaraoke.services.evolution_service import (
+        build_admin_dashboard_analytics,
+        csv_safe_cell,
+    )
+
+    try:
+        days = max(1, min(365, int(request.args.get("days", 7))))
+    except (TypeError, ValueError):
+        days = 7
+
+    with session_scope() as db:
+        analytics = build_admin_dashboard_analytics(db, days=days)
+
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["metrica", "valor"])
+    for k in (
+        "days",
+        "rooms_created",
+        "rooms_closed",
+        "participants_period",
+        "avg_participants_per_room",
+        "plays_period",
+        "fail_rate_pct",
+        "search_total",
+        "search_local",
+        "search_external",
+        "local_pct",
+        "open_demands",
+        "active_alerts",
+        "open_feedback",
+    ):
+        w.writerow([csv_safe_cell(k), csv_safe_cell(analytics[k])])
+    w.writerow([])
+    w.writerow(["top_musica", "reproducoes"])
+    for row in analytics["top_songs"]:
+        w.writerow([csv_safe_cell(row["title"]), csv_safe_cell(row["count"])])
+
+    resp = Response(buf.getvalue(), mimetype="text/csv; charset=utf-8")
+    resp.headers["Content-Disposition"] = f'attachment; filename="relatorio-mko-{days}d.csv"'
+    return resp
+
+
+@bp.route("/alertas/<alert_id>/resolver", methods=["POST"])
+def resolve_admin_alert(alert_id: str):
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    from pikaraoke.models import AdminAlert
+
+    with session_scope() as db:
+        row = db.get(AdminAlert, alert_id)
+        if row is not None:
+            row.resolved_at = utcnow()
+    return redirect(url_for("platform_admin.intelligence_dashboard") + "#alertas")
+
+
+@bp.route("/demanda/<demand_id>/status", methods=["POST"])
+def update_demand_status(demand_id: str):
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    from pikaraoke.models import UnmetDemand
+
+    st = str(request.form.get("status", "")).strip().lower()
+    if st not in ("open", "resolved", "ignored", "merged"):
+        return jsonify({"ok": False, "error": "Status inválido."}), 400
+    with session_scope() as db:
+        row = db.get(UnmetDemand, demand_id)
+        if row is not None:
+            row.status = st
+    return redirect(url_for("platform_admin.intelligence_dashboard") + "#demanda")
+
+
+@bp.route("/versoes/<version_id>/preferencial", methods=["POST"])
+def toggle_preferred_version(version_id: str):
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    with session_scope() as db:
+        ver = db.get(SongVersion, version_id)
+        if ver is not None:
+            ver.is_preferred = not bool(ver.is_preferred)
+    return redirect(url_for("platform_admin.intelligence_dashboard") + "#qualidade")
+
+
+@bp.route("/feedback/<feedback_id>/status", methods=["POST"])
+def update_feedback_status(feedback_id: str):
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    from pikaraoke.models import UserFeedback
+
+    st = str(request.form.get("status", "")).strip().lower()
+    if st not in ("new", "reviewing", "in_progress", "resolved", "archived"):
+        return jsonify({"ok": False, "error": "Status inválido."}), 400
+    with session_scope() as db:
+        row = db.get(UserFeedback, feedback_id)
+        if row is not None:
+            row.status = st
+            row.updated_at = utcnow()
+    return redirect(url_for("platform_admin.intelligence_dashboard") + "#feedback")

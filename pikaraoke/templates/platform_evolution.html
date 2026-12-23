@@ -1,0 +1,193 @@
+{% extends 'layout.html' %}
+{% block title %}Inteligência Administrativa — {{ site_title }}{% endblock %}
+{% block head %}
+<style>
+  .pi-card { border-radius: 14px; padding: 1rem; margin-bottom: 1rem; }
+  .pi-kpi { border-radius: 12px; padding: 0.75rem; text-align: center; }
+  html[data-theme="light"] .pi-page { color: #29193f; }
+  html[data-theme="light"] .pi-page .title { color: #29193f; }
+  html[data-theme="light"] .pi-page .pi-muted { color: #5d4a73; }
+  html[data-theme="light"] .pi-card { background: #fff; border: 1.5px solid #e5d8f6; }
+  html[data-theme="light"] .pi-kpi { background: #f6f0ff; border: 1px solid #dfd0f5; }
+  html[data-theme="dark"] .pi-page { color: #f4ecff; }
+  html[data-theme="dark"] .pi-page .pi-muted { color: #ccb9e6; }
+  html[data-theme="dark"] .pi-card { background: #1f1333; border: 1.5px solid #3c275d; }
+  html[data-theme="dark"] .pi-kpi { background: #291a42; border: 1px solid #442d69; }
+</style>
+{% endblock %}
+{% block content %}
+<section class="mko-main section pi-page">
+  <div class="container is-max-desktop">
+    <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap mb-4" style="gap: 0.75rem;">
+      <div>
+        <a href="{{ url_for('platform_admin.dashboard') }}" class="is-size-7 pi-muted" style="font-weight: 700;">← Voltar ao Painel Principal</a>
+        <h1 class="title is-3 mb-0 mt-1"><i class="ph ph-chart-line-up mr-1"></i> Inteligência Administrativa</h1>
+      </div>
+      <div class="buttons are-small mb-0">
+        {% for d, lbl in [(1,'Hoje/24h'),(7,'7 dias'),(30,'30 dias'),(90,'90 dias')] %}
+        <a href="{{ url_for('platform_admin.intelligence_dashboard', days=d) }}" class="button {% if analytics.days == d %}is-primary{% else %}is-light{% endif %}">{{ lbl }}</a>
+        {% endfor %}
+        <a href="{{ url_for('platform_admin.export_report_csv', days=analytics.days) }}" class="button is-link is-light"><i class="ph ph-download-simple mr-1"></i> CSV</a>
+      </div>
+    </div>
+
+    <!-- KPIs Reais do Período -->
+    <div class="columns is-multiline mb-3">
+      <div class="column is-2-desktop is-4-mobile"><div class="pi-kpi"><p class="is-size-7 pi-muted">Festas</p><p class="title is-4 mb-0">{{ analytics.rooms_created }}</p></div></div>
+      <div class="column is-2-desktop is-4-mobile"><div class="pi-kpi"><p class="is-size-7 pi-muted">Participações</p><p class="title is-4 mb-0">{{ analytics.participants_period }}</p></div></div>
+      <div class="column is-2-desktop is-4-mobile"><div class="pi-kpi"><p class="is-size-7 pi-muted">Reproduções</p><p class="title is-4 mb-0">{{ analytics.plays_period }}</p></div></div>
+      <div class="column is-2-desktop is-4-mobile"><div class="pi-kpi"><p class="is-size-7 pi-muted">Busca Local</p><p class="title is-4 mb-0">{{ analytics.local_pct }}%</p></div></div>
+      <div class="column is-2-desktop is-4-mobile"><div class="pi-kpi"><p class="is-size-7 pi-muted">Não Encontradas</p><p class="title is-4 mb-0">{{ analytics.open_demands }}</p></div></div>
+      <div class="column is-2-desktop is-4-mobile"><div class="pi-kpi"><p class="is-size-7 pi-muted">Alertas Ativos</p><p class="title is-4 mb-0">{{ analytics.active_alerts }}</p></div></div>
+    </div>
+
+    <!-- Alertas Administrativos -->
+    <div class="pi-card" id="alertas">
+      <h2 class="title is-5 mb-3"><i class="ph ph-bell-ringing mr-1"></i> Central de Alertas ({{ alerts | length }})</h2>
+      {% if not alerts %}
+        <p class="is-size-7 pi-muted">Nenhum alerta pendente no momento.</p>
+      {% else %}
+        {% for a in alerts %}
+        <div class="is-flex is-justify-content-space-between is-align-items-center mb-2 pb-2" style="border-bottom: 1px solid rgba(104,40,171,0.12); gap: 0.75rem;">
+          <div>
+            <span class="tag is-small {% if a.severity == 'critical' %}is-danger{% elif a.severity == 'warning' %}is-warning{% else %}is-info{% endif %} is-light">{{ a.severity }}</span>
+            <strong>{{ a.title }}</strong> <span class="is-size-7 pi-muted">({{ a.occurrences }}x)</span><br>
+            <span class="is-size-7 pi-muted">{{ a.message }}</span>
+          </div>
+          <form method="post" action="{{ url_for('platform_admin.resolve_admin_alert', alert_id=a.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="button is-small is-success is-light">Resolver</button>
+          </form>
+        </div>
+        {% endfor %}
+      {% endif %}
+    </div>
+
+    <!-- Demanda Musical: Músicas não encontradas -->
+    <div class="pi-card" id="demanda">
+      <h2 class="title is-5 mb-3"><i class="ph ph-magnifying-glass mr-1"></i> Músicas Não Encontradas ({{ demands | length }})</h2>
+      {% if not demands %}
+        <p class="is-size-7 pi-muted">Nenhuma demanda reprimida em aberto.</p>
+      {% else %}
+      <div class="table-container">
+        <table class="table is-fullwidth is-narrow is-striped is-size-7">
+          <thead><tr><th>Termo</th><th>Pedidos</th><th>Festas Distintas</th><th>Prioridade</th><th>Status</th><th>Ações</th></tr></thead>
+          <tbody>
+            {% for dm in demands %}
+            <tr>
+              <td><strong>{{ dm.display_query }}</strong></td>
+              <td>{{ dm.request_count }}</td>
+              <td>{{ dm.distinct_rooms_count }}</td>
+              <td>{{ dm.priority_score }}</td>
+              <td><span class="tag is-small">{{ dm.status }}</span></td>
+              <td>
+                <form method="post" action="{{ url_for('platform_admin.update_demand_status', demand_id=dm.id) }}" style="display:inline;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="hidden" name="status" value="resolved">
+                  <button type="submit" class="button is-small is-success is-light">Resolvida</button>
+                </form>
+                <form method="post" action="{{ url_for('platform_admin.update_demand_status', demand_id=dm.id) }}" style="display:inline;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="hidden" name="status" value="ignored">
+                  <button type="submit" class="button is-small is-light">Ignorar</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Qualidade das Versões -->
+    <div class="pi-card" id="qualidade">
+      <h2 class="title is-5 mb-3"><i class="ph ph-star mr-1"></i> Qualidade das Versões ({{ quality_versions | length }})</h2>
+      {% if not quality_versions %}
+        <p class="is-size-7 pi-muted">Ainda não há avaliações de versões registradas.</p>
+      {% else %}
+      <div class="table-container">
+        <table class="table is-fullwidth is-narrow is-striped is-size-7">
+          <thead><tr><th>Vídeo / Música</th><th>Índice</th><th>Classificação</th><th>Sucesso / Erros</th><th>Ações</th></tr></thead>
+          <tbody>
+            {% for v in quality_versions %}
+            <tr>
+              <td><strong>{{ v.youtube_title }}</strong></td>
+              <td>{{ v.quality_score if v.quality_score is not none else '—' }}</td>
+              <td>{{ v.quality_label }}</td>
+              <td>{{ v.success_play_count }} / {{ v.playback_error_count }}</td>
+              <td>
+                <form method="post" action="{{ url_for('platform_admin.toggle_preferred_version', version_id=v.id) }}" style="display:inline;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <button type="submit" class="button is-small {% if v.is_preferred %}is-warning{% else %}is-light{% endif %}">
+                    {{ 'Preferencial ★' if v.is_preferred else 'Fixar' }}
+                  </button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Feedback dos Usuários -->
+    <div class="pi-card" id="feedback">
+      <h2 class="title is-5 mb-3"><i class="ph ph-chat-dots mr-1"></i> Feedback dos Usuários ({{ feedbacks | length }})</h2>
+      {% if not feedbacks %}
+        <p class="is-size-7 pi-muted">Nenhum feedback recebido ainda.</p>
+      {% else %}
+      <div class="table-container">
+        <table class="table is-fullwidth is-narrow is-striped is-size-7">
+          <thead><tr><th>Categoria</th><th>Mensagem</th><th>Dispositivo</th><th>Status</th><th>Ação</th></tr></thead>
+          <tbody>
+            {% for fb in feedbacks %}
+            <tr>
+              <td><span class="tag is-small">{{ fb.category }}</span></td>
+              <td style="max-width:340px;">{{ fb.message }}{% if fb.contact %}<br><span class="pi-muted">Contato: {{ fb.contact }}</span>{% endif %}</td>
+              <td>{{ fb.device_hint }}</td>
+              <td><span class="tag is-small">{{ fb.status }}</span></td>
+              <td>
+                <form method="post" action="{{ url_for('platform_admin.update_feedback_status', feedback_id=fb.id) }}" style="display:inline;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="hidden" name="status" value="resolved">
+                  <button type="submit" class="button is-small is-success is-light">Resolver</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Dispositivos Agregados & Feature Flags -->
+    <div class="columns">
+      <div class="column is-6">
+        <div class="pi-card">
+          <h2 class="title is-6 mb-2">Dispositivos (agregados)</h2>
+          {% if not analytics.devices %}
+            <p class="is-size-7 pi-muted">Sem registros no período.</p>
+          {% else %}
+            {% for dv in analytics.devices %}
+            <p class="is-size-7">{{ dv.platform }} / {{ dv.browser }}: <strong>{{ dv.count }}</strong></p>
+            {% endfor %}
+          {% endif %}
+        </div>
+      </div>
+      <div class="column is-6">
+        <div class="pi-card">
+          <h2 class="title is-6 mb-2">Feature Flags Ativas</h2>
+          {% for name, enabled in feature_flags.items() %}
+          <span class="tag is-small mr-1 mb-1 {% if enabled %}is-success is-light{% else %}is-light{% endif %}">
+            {{ name }}: {{ 'ON' if enabled else 'OFF' }}
+          </span>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
