@@ -80,12 +80,15 @@
     </div>
     {% else %}
       {% for g in groups %}
-      <div class="pd-group">
-        <div class="is-flex is-justify-content-space-between is-align-items-center">
+      <div class="pd-group" data-group-key="{{ g.key }}">
+        <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap" style="gap: 0.5rem;">
           <h2 class="title is-6 mb-0">
             {{ g.display_title }}
             <span class="tag is-small is-warning is-light ml-1">{{ g.count }}x</span>
           </h2>
+          <button type="button" class="button is-small is-info is-light has-text-weight-semibold js-keep-all" data-group-key="{{ g.key }}" title="Ignorar este aviso e manter todas as músicas do grupo">
+            <i class="ph ph-check-circle mr-1"></i> Manter todas
+          </button>
         </div>
 
         {% for s in g.songs %}
@@ -128,6 +131,7 @@
             </form>
             <form method="post" action="{{ url_for('platform_admin.catalog_delete_song', song_id=s.id) }}" class="js-confirm-form" data-confirm="Excluir '{{ s.title }}' definitivamente?">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="return_to" value="duplicates">
               <button type="submit" class="button is-small is-danger is-light" title="Excluir esta versão">
                 <i class="ph ph-trash"></i>
               </button>
@@ -144,6 +148,23 @@
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
   (function () {
+    var IGNORED_KEY = "mko-dup-ignored-groups";
+    function loadIgnored() {
+      try { return JSON.parse(localStorage.getItem(IGNORED_KEY) || "[]"); } catch (e) { return []; }
+    }
+    function saveIgnored(list) {
+      try { localStorage.setItem(IGNORED_KEY, JSON.stringify(list)); } catch (e) {}
+    }
+    function applyIgnored() {
+      var ignored = loadIgnored();
+      document.querySelectorAll(".pd-group[data-group-key]").forEach(function (el) {
+        if (ignored.indexOf(el.getAttribute("data-group-key")) !== -1) {
+          el.style.display = "none";
+        }
+      });
+    }
+    applyIgnored();
+
     function syncThemeLabels() {
       var isDark = document.documentElement.getAttribute("data-theme") === "dark";
       document.querySelectorAll(".js-pd-theme-label").forEach(function (el) {
@@ -159,6 +180,18 @@
         document.documentElement.setAttribute("data-theme", next);
         try { localStorage.setItem("meukaraoke-online-theme", next); } catch (err) {}
         syncThemeLabels();
+        return;
+      }
+      var keepAllBtn = e.target.closest(".js-keep-all");
+      if (keepAllBtn) {
+        var gk = keepAllBtn.getAttribute("data-group-key");
+        var list = loadIgnored();
+        if (gk && list.indexOf(gk) === -1) {
+          list.push(gk);
+          saveIgnored(list);
+        }
+        var card = keepAllBtn.closest(".pd-group");
+        if (card) card.style.display = "none";
       }
     });
     document.addEventListener("submit", function (e) {

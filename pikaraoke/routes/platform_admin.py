@@ -756,8 +756,11 @@ def catalog_delete_song(song_id: str):
     status = request.form.get("status", "all")
     q = request.form.get("q", "")
     page = request.form.get("page", 1)
+    return_to = request.form.get("return_to", "")
     if request.is_json:
         return jsonify({"ok": True})
+    if return_to == "duplicates":
+        return redirect(url_for("platform_admin.catalog_duplicates"))
     return redirect(url_for("platform_admin.catalog_list", status=status, q=q, page=page))
 
 
