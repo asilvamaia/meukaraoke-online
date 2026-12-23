@@ -649,6 +649,10 @@
         <div class="field">
           <input id="fb-contact" class="input is-small" type="text" maxlength="120" placeholder="Contato opcional (e-mail ou WhatsApp)">
         </div>
+        <p class="is-size-7" style="opacity:0.75;">
+          Ao informar um contato, você concorda com seu uso exclusivo para resposta deste feedback.
+          Consulte a <a href="/privacidade" target="_blank" rel="noopener noreferrer">Política de Privacidade</a>.
+        </p>
       </section>
       <footer class="modal-card-foot is-justify-content-flex-end" style="gap: 0.5rem;">
         <button type="button" class="button is-light js-mko-modal-close">Fechar</button>
@@ -713,6 +717,9 @@
       <button type="button" class="delete js-mko-modal-close" aria-label="Fechar"></button>
     </header>
     <section class="modal-card-body">
+      <div class="notification is-warning is-light is-size-7 p-2 mb-3">
+        <strong>Aviso de privacidade:</strong> qualquer pessoa com este link poderá ver o resumo durante a validade. Por padrão, os <strong>apelidos dos participantes ficam ocultos</strong>.
+      </div>
       <div id="retro-link-box"></div>
     </section>
     <footer class="modal-card-foot is-justify-content-flex-end">
@@ -766,5 +773,5 @@
   };
 </script>
 <script src="{{ url_for('static', filename='js/room_app.js', v='2') }}"></script>
-<script src="{{ url_for('static', filename='js/evolution_ui.js', v='1') }}"></script>
+<script src="{{ url_for('static', filename='js/evolution_ui.js', v='2') }}"></script>
 {% endblock %}

@@ -527,7 +527,7 @@ def build_room_retrospective(db: Session, room: Room, cfg: Config) -> RoomRetros
             room_id=room.id,
             share_token=secrets.token_urlsafe(18),
             summary_json=json.dumps(summary, ensure_ascii=False),
-            hide_participants=False,
+            hide_participants=True,
             is_enabled=True,
             expires_at=expires,
             created_at=now,

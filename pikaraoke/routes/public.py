@@ -199,7 +199,33 @@ def logo_image():
 
 @bp.route("/privacidade")
 def privacy():
-    return render_template("privacy.html", site_title=APP_NAME)
+    cfg = current_app.config["APP_CONFIG"]
+    return render_template(
+        "privacy.html",
+        site_title=APP_NAME,
+        privacy_contact="alemaia@alemaia.com.br",
+        policy_version="2.0",
+        last_updated="23/12/2026",
+        room_idle_hours=max(1, cfg.room_idle_timeout // 3600),
+        room_retention_hours=max(1, cfg.room_retention_seconds // 3600),
+        retro_ttl_hours=cfg.retrospective_ttl_hours,
+        data_retention_days=cfg.data_retention_days,
+        catalog_max_age_days=cfg.catalog_metadata_max_age_days,
+    )
+
+
+@bp.route("/privacidade/dados")
+def privacy_data():
+    """Dedicated LGPD page for managing local data and exercising user rights."""
+    cfg = current_app.config["APP_CONFIG"]
+    return render_template(
+        "privacy_data.html",
+        site_title=APP_NAME,
+        privacy_contact="alemaia@alemaia.com.br",
+        retro_ttl_hours=cfg.retrospective_ttl_hours,
+        room_retention_hours=max(1, cfg.room_retention_seconds // 3600),
+        data_retention_days=cfg.data_retention_days,
+    )
 
 
 @bp.route("/termos")

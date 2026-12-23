@@ -1,0 +1,79 @@
+{% extends 'layout.html' %}
+{% block title %}Gerenciar Meus Dados (LGPD) — {{ site_title }}{% endblock %}
+{% block content %}
+<section class="mko-main section">
+  <div class="container is-max-tablet">
+    <div class="box p-5">
+      <a href="{{ url_for('public.privacy') }}" class="is-size-7" style="font-weight: 700;">← Voltar à Política de Privacidade</a>
+      <h1 class="title is-3 mt-2 mb-2">Gerenciar Meus Dados (LGPD)</h1>
+      <p class="is-size-6 mb-4" style="opacity: 0.85;">
+        No <strong>Meu Karaokê Online</strong> você controla os dados salvos no seu navegador e pode exercer seus direitos de titular a qualquer momento.
+      </p>
+
+      <div class="notification is-info is-light">
+        <h2 class="title is-6 mb-2">Dados salvos neste navegador (Perfil Local)</h2>
+        <p class="is-size-7 mb-3">
+          Inclui apelido, avatar, cor, preferências de tema, avisos de vez e listas locais (IndexedDB / LocalStorage).
+          Nenhuma senha ou token administrativo fica salvo aqui.
+        </p>
+        <button type="button" id="btn-lgpd-clear-local" class="button is-danger is-small has-text-weight-bold">
+          <i class="ph ph-trash mr-1"></i> Apagar todos os dados locais deste navegador
+        </button>
+        <p id="lgpd-clear-status" class="is-size-7 mt-2" style="font-weight: 700;"></p>
+      </div>
+
+      <div class="content is-size-7 mt-4">
+        <h2 class="title is-6">Prazos automáticos de exclusão no servidor</h2>
+        <ul>
+          <li>Festas encerradas/expiradas: <strong>{{ room_retention_hours }} hora(s)</strong>.</li>
+          <li>Links de retrospectiva: <strong>{{ retro_ttl_hours }} hora(s)</strong>.</li>
+          <li>Registros técnicos / estatísticas: <strong>{{ data_retention_days }} dia(s)</strong>.</li>
+        </ul>
+
+        <h2 class="title is-6 mt-4">Solicitações formais (LGPD — Arts. 9º e 18)</h2>
+        <p>
+          Caso tenha enviado dados de contato voluntários pelo formulário de feedback ou deseje solicitar confirmação, acesso, correção ou eliminação de dados,
+          entre em contato pelo e-mail:
+          <strong><a href="mailto:{{ privacy_contact }}">{{ privacy_contact }}</a></strong>.
+        </p>
+      </div>
+
+      <div class="buttons mt-4">
+        <a href="{{ url_for('public.landing') }}" class="button is-primary">Voltar ao início</a>
+        <a href="{{ url_for('public.privacy') }}" class="button is-light">Política de Privacidade</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+  (function () {
+    var btn = document.getElementById("btn-lgpd-clear-local");
+    var st = document.getElementById("lgpd-clear-status");
+    if (!btn) return;
+    btn.addEventListener("click", function () {
+      try {
+        localStorage.clear();
+        sessionStorage.clear();
+      } catch (e) {}
+      var done = function () {
+        if (st) st.textContent = "Todos os dados locais deste navegador foram removidos com sucesso.";
+        if (window.mkoToast) window.mkoToast("Dados locais apagados!", "success");
+      };
+      if (window.indexedDB) {
+        try {
+          var req = indexedDB.deleteDatabase("mko_local_profile_v1");
+          req.onsuccess = done;
+          req.onerror = done;
+          req.onblocked = done;
+        } catch (e) {
+          done();
+        }
+      } else {
+        done();
+      }
+    });
+  })();
+</script>
+{% endblock %}

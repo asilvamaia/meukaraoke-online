@@ -574,7 +574,7 @@ class RoomRetrospective(Base):
     )
     share_token: Mapped[str] = mapped_column(String(48), unique=True, nullable=False, index=True)
     summary_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
-    hide_participants: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    hide_participants: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     expires_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, index=True)
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)

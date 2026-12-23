@@ -287,14 +287,34 @@
           out.innerHTML = '<p class="has-text-danger is-size-7">' + window.mkoEscape(data.error || "Erro ao gerar retrospectiva.") + "</p>";
           return;
         }
+        var namesHidden = !!data.hide_participants;
         out.innerHTML =
           '<p class="is-size-7 mb-2">Link somente leitura (expira em 48h, sem código da festa ou PIN):</p>' +
           '<input class="input is-small mb-2" type="text" readonly value="' + window.mkoEscape(data.url) + '" id="retro-url-input">' +
           '<div class="buttons are-small">' +
             '<a class="button is-primary has-text-weight-bold" href="' + window.mkoEscape(data.url) + '" target="_blank" rel="noopener noreferrer">Abrir Retrospectiva</a>' +
             '<button type="button" class="button is-link is-light" id="btn-copy-retro">Copiar Link</button>' +
+            '<button type="button" class="button is-warning is-light" id="btn-toggle-retro-names" data-hidden="' + (namesHidden ? "1" : "0") + '">' +
+              (namesHidden ? "Exibir apelidos" : "Ocultar apelidos") +
+            "</button>" +
             '<button type="button" class="button is-danger is-light" id="btn-del-retro">Excluir Link</button>' +
           "</div>";
+      });
+      return;
+    }
+    if (e.target.closest("#btn-toggle-retro-names")) {
+      const btn = e.target.closest("#btn-toggle-retro-names");
+      const currentlyHidden = btn.getAttribute("data-hidden") === "1";
+      const nextHidden = !currentlyHidden;
+      apiJson(API_BASE + "/retrospective/toggle", {
+        method: "POST",
+        body: { hide_participants: nextHidden },
+      }).then(function (data) {
+        if (data.ok) {
+          btn.setAttribute("data-hidden", data.hide_participants ? "1" : "0");
+          btn.textContent = data.hide_participants ? "Exibir apelidos" : "Ocultar apelidos";
+          if (window.mkoToast) window.mkoToast(data.hide_participants ? "Apelidos ocultados na retrospectiva." : "Apelidos exibidos na retrospectiva.", "info");
+        }
       });
       return;
     }

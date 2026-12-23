@@ -73,15 +73,29 @@ def test_retrospective_http_lifecycle_csrf_roles_and_privacy(client, app):
     assert payload["ok"] is True
     tok = payload["share_token"]
 
-    # 4. Public read-only view works & leaks NO party code
+    # 4. Public read-only view starts with hide_participants=True BY DEFAULT (LGPD privacy-by-default)
+    assert payload["hide_participants"] is True
+    view_default = client.get(f"/retrospectiva/{tok}")
+    assert view_default.status_code == 200
+    html_def = view_default.get_data(as_text=True)
+    assert "Festa VIP" in html_def
+    assert "Carlos" not in html_def  # Hidden by default server-side!
+    assert code not in html_def
+
+    # 5. Host explicitly opts in to show nicknames (hide_participants=False)
+    t_show = client.post(
+        f"/api/rooms/{code}/retrospective/toggle",
+        headers={"X-CSRF-Token": host_csrf},
+        json={"hide_participants": False},
+    )
+    assert t_show.status_code == 200
     view1 = client.get(f"/retrospectiva/{tok}")
     assert view1.status_code == 200
     html1 = view1.get_data(as_text=True)
-    assert "Festa VIP" in html1
     assert "Carlos" in html1
     assert code not in html1
 
-    # 5. Host enables hide_participants=True => server MUST strip "Carlos" from HTML AND JSON blob!
+    # 5b. Host re-enables hide_participants=True => server strips "Carlos" from HTML AND JSON blob!
     t1 = client.post(
         f"/api/rooms/{code}/retrospective/toggle",
         headers={"X-CSRF-Token": host_csrf},
@@ -248,3 +262,20 @@ def test_alembic_0003_upgrade_downgrade_roundtrip(tmp_path):
 
     r3 = subprocess.run([exe, "-m", "alembic", "upgrade", "head"], env=env, capture_output=True, text=True)
     assert r3.returncode == 0, f"re-upgrade failed:\nSTDOUT:\n{r3.stdout}\nSTDERR:\n{r3.stderr}"
+
+
+def test_privacy_policy_v2_and_lgpd_data_page(client):
+    r_priv = client.get("/privacidade")
+    assert r_priv.status_code == 200
+    html = r_priv.get_data(as_text=True)
+    assert "alemaia@alemaia.com.br" in html
+    assert "Versão 2.0" in html
+    assert "48 hora(s)" in html
+    assert "90 dia(s)" in html
+    assert "IndexedDB" in html
+
+    r_data = client.get("/privacidade/dados")
+    assert r_data.status_code == 200
+    dhtml = r_data.get_data(as_text=True)
+    assert "Apagar todos os dados locais" in dhtml
+    assert "alemaia@alemaia.com.br" in dhtml

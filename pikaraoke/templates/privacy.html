@@ -4,18 +4,119 @@
 <section class="mko-main section">
   <div class="container is-max-desktop">
     <div class="box p-5">
-      <h1 class="title is-3">Política de Privacidade — Meu Karaokê Online</h1>
-      <p class="mb-3">O <strong>Meu Karaokê Online</strong> foi projetado com privacidade por padrão (LGPD):</p>
+      <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap mb-3" style="gap: 0.5rem;">
+        <div>
+          <span class="tag is-primary is-light has-text-weight-bold mb-1">Versão {{ policy_version }} &bull; Atualizada em {{ last_updated }}</span>
+          <h1 class="title is-3 mb-0">Política de Privacidade — Meu Karaokê Online</h1>
+        </div>
+        <a href="{{ url_for('public.privacy_data') }}" class="button is-link is-light is-small has-text-weight-bold">
+          <i class="ph ph-shield-check mr-1"></i> Gerenciar Meus Dados (LGPD)
+        </a>
+      </div>
+
       <div class="content">
+        <p>
+          O <strong>Meu Karaokê Online</strong> é um serviço gratuito de karaokê online projetado com foco em privacidade por padrão,
+          em conformidade com a <strong>Lei Geral de Proteção de Dados (LGPD — Lei nº 13.709/2018)</strong>.
+        </p>
+
+        <h2>1. Responsável e canal de contato</h2>
+        <p>
+          <strong>Responsável pelo tratamento:</strong> Alessandro Silva Maia — Projeto Meu Karaokê Online.<br>
+          <strong>Canal de atendimento de privacidade (LGPD):</strong>
+          <a href="mailto:{{ privacy_contact }}">{{ privacy_contact }}</a>
+        </p>
+
+        <h2>2. Coleta de dados pessoais</h2>
+        <p>
+          O Meu Karaokê Online não exige cadastro, fornecimento de nome completo, e-mail, telefone ou documentos pessoais para utilização de suas funcionalidades principais.
+          Entretanto, o usuário poderá fornecer voluntariamente informações de contato ao encaminhar sugestões, dúvidas ou relatos de problemas pelo formulário de feedback.
+        </p>
+
+        <h2>3. Cookies e sessões anônimas</h2>
         <ul>
-          <li><strong>Sem cadastro pessoal:</strong> não coletamos e-mail, CPF, telefone, senha pessoal ou documentos.</li>
-          <li><strong>Sessões anônimas:</strong> ao entrar em uma festa, geramos um identificador aleatório armazenado em cookie seguro (<code>HttpOnly</code>, <code>SameSite=Lax</code>, <code>Secure</code> em HTTPS) apenas para manter você conectado àquela festa.</li>
-          <li><strong>Isolamento de dados:</strong> cada festa opera em ambiente isolado; apelidos, filas, votos e reações pertencem exclusivamente à festa em andamento.</li>
-          <li><strong>Expiração automática:</strong> festas inativas expiram automaticamente e seus registros temporários são removidos após o prazo de retenção configurado.</li>
-          <li><strong>YouTube:</strong> a pesquisa utiliza a YouTube Data API oficial e a reprodução ocorre diretamente pelo YouTube IFrame Player API no navegador da TV, sujeitos à Política de Privacidade do Google/YouTube.</li>
+          <li>Ao criar ou entrar em uma festa, geramos um identificador aleatório armazenado em cookie seguro (<code>HttpOnly</code>, <code>SameSite=Lax</code>, <code>Secure</code> em HTTPS) apenas para manter você conectado àquela festa.</li>
+          <li>Cada festa opera em ambiente isolado; apelidos, filas, votos e reações pertencem exclusivamente à festa em andamento.</li>
+        </ul>
+
+        <h2>4. Retrospectiva compartilhável da festa</h2>
+        <p>
+          O anfitrião poderá gerar uma retrospectiva da festa por meio de um link temporário e compartilhável (somente leitura).
+          Dependendo das configurações selecionadas, a retrospectiva poderá apresentar apelidos, premiações, músicas e estatísticas da festa.
+          Qualquer pessoa que possuir o link poderá visualizar as informações disponibilizadas durante seu período de validade.
+        </p>
+        <ul>
+          <li><strong>Privacidade por padrão:</strong> a opção de <strong>ocultar apelidos dos participantes</strong> inicia <strong>ativada por padrão</strong>. O anfitrião pode optar por exibi-los, excluir o link ou desativá-lo a qualquer momento.</li>
+          <li>O link da retrospectiva não exibe código da festa, PIN da TV nem credenciais administrativas.</li>
+        </ul>
+
+        <h2>5. Armazenamento local no navegador</h2>
+        <p>
+          Para proporcionar uma experiência personalizada, o sistema poderá armazenar preferências, apelidos, avatares, cores e informações musicais localmente no navegador do usuário,
+          utilizando tecnologias como <strong>IndexedDB</strong> e <strong>LocalStorage</strong>.
+          Essas informações poderão ser removidas pelo próprio usuário em
+          <a href="{{ url_for('public.privacy_data') }}">Gerenciar Meus Dados</a> ou pela limpeza dos dados do navegador.
+        </p>
+
+        <h2>6. Estatísticas, pesquisas e avaliações musicais</h2>
+        <p>
+          O sistema poderá coletar informações técnicas e estatísticas de utilização com a finalidade de aprimorar o catálogo musical,
+          identificar problemas de compatibilidade, melhorar a estabilidade e desenvolver novas funcionalidades.
+          Sempre que possível, essas informações serão tratadas de forma agregada, minimizando a identificação individual dos participantes.
+        </p>
+        <ul>
+          <li><strong>Pesquisas musicais:</strong> termos normalizados e demandas de músicas não encontradas são registrados sem IP, cookies ou IDs de sessão.</li>
+          <li><strong>Dispositivos:</strong> registramos apenas contagens agregadas de sistema operacional/navegador (sem <em>fingerprinting</em> invasivo).</li>
+          <li><strong>Avaliações das versões musicais:</strong> feedback opcional sobre áudio, letra e vídeo é associado à apresentação e usado exclusivamente para melhorar a qualidade do catálogo, sem alterar notas dos cantores.</li>
+        </ul>
+
+        <h2>7. Prazos de retenção (configuração ativa do servidor)</h2>
+        <table class="table is-fullwidth is-striped is-bordered is-narrow">
+          <thead><tr><th>Categoria</th><th>Prazo atual</th></tr></thead>
+          <tbody>
+            <tr><td>Expiração de festas inativas</td><td><strong>{{ room_idle_hours }} hora(s)</strong> sem atividade</td></tr>
+            <tr><td>Retenção de festas encerradas ou expiradas</td><td><strong>{{ room_retention_hours }} hora(s)</strong></td></tr>
+            <tr><td>Validade do link da retrospectiva</td><td><strong>{{ retro_ttl_hours }} hora(s)</strong> (padrão)</td></tr>
+            <tr><td>Retenção geral de registros técnicos / estatísticas</td><td><strong>{{ data_retention_days }} dia(s)</strong> (configurável)</td></tr>
+            <tr><td>Atualização de metadados públicos do YouTube</td><td>Até <strong>{{ catalog_max_age_days }} dia(s)</strong></td></tr>
+            <tr><td>Perfil local (IndexedDB / LocalStorage)</td><td>Até remoção pelo usuário ou limpeza do navegador</td></tr>
+          </tbody>
+        </table>
+
+        <h2>8. YouTube, serviços de terceiros e publicidade</h2>
+        <ul>
+          <li>A descoberta e validação de referências utilizam a <strong>YouTube Data API v3</strong> oficial, e a reprodução ocorre diretamente pelo <strong>YouTube IFrame Player API</strong> no navegador da TV.</li>
+          <li>O servidor não baixa, hospeda, converte nem retransmite vídeos do YouTube.</li>
+          <li>Consulte também a <a href="https://policies.google.com/privacy?hl=pt-BR" target="_blank" rel="noopener noreferrer">Política de Privacidade do Google</a> e os <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">Termos de Serviço do YouTube</a>.</li>
+          <li>A aplicação é hospedada na infraestrutura <strong>Shardcloud</strong>, com proteção de rede e HTTPS via <strong>Cloudflare</strong>.</li>
+          <li><strong>Publicidade:</strong> o serviço pode utilizar o <strong>Google AdSense</strong> para manter o aplicativo gratuito (fora do player de vídeo), sujeito às políticas e configurações de privacidade do Google.</li>
+        </ul>
+
+        <h2>9. Seus direitos conforme a LGPD (Arts. 9º e 18)</h2>
+        <p>Como titular de dados, você pode solicitar, quando aplicável:</p>
+        <ul>
+          <li>Confirmação da existência de tratamento e acesso aos dados pessoais fornecidos;</li>
+          <li>Correção de dados incompletos, inexatos ou desatualizados;</li>
+          <li>Anonimização, bloqueio ou eliminação de dados desnecessários ou excessivos;</li>
+          <li>Informações sobre compartilhamento e revogação do consentimento.</li>
+        </ul>
+        <p>
+          Para exercer esses direitos, utilize a página <a href="{{ url_for('public.privacy_data') }}"><strong>Gerenciar Meus Dados</strong></a>
+          ou envie um e-mail para <a href="mailto:{{ privacy_contact }}">{{ privacy_contact }}</a>.
+        </p>
+
+        <h2>10. Histórico de versões</h2>
+        <ul>
+          <li><strong>v2.0 (23/12/2026):</strong> inclusão de canal LGPD, direitos do titular, retrospectiva (com ocultação de apelidos por padrão), feedback opcional, perfil local (IndexedDB/LocalStorage), estatísticas agregadas, avaliações de versões e prazos dinâmicos do servidor.</li>
+          <li><strong>v1.0:</strong> versão inicial cobrindo sessões anônimas, isolamento entre salas e integração básica com YouTube.</li>
         </ul>
       </div>
-      <a href="{{ url_for('public.landing') }}" class="button is-primary mt-3">Voltar ao início</a>
+
+      <div class="buttons mt-4">
+        <a href="{{ url_for('public.landing') }}" class="button is-primary">Voltar ao início</a>
+        <a href="{{ url_for('public.privacy_data') }}" class="button is-link is-light">Gerenciar Meus Dados</a>
+        <a href="{{ url_for('public.terms') }}" class="button is-light">Termos de Uso</a>
+      </div>
     </div>
   </div>
 </section>
