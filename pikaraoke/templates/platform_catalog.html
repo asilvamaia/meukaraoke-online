@@ -194,6 +194,20 @@
     color: #f4ecff;
     border-color: #3c275d;
   }
+  html[data-theme="light"] #confirm-modal .modal-card-head,
+  html[data-theme="light"] #confirm-modal .modal-card-body,
+  html[data-theme="light"] #confirm-modal .modal-card-foot {
+    background: #ffffff;
+    color: #29193f;
+    border-color: #e5d8f6;
+  }
+  html[data-theme="dark"] #confirm-modal .modal-card-head,
+  html[data-theme="dark"] #confirm-modal .modal-card-body,
+  html[data-theme="dark"] #confirm-modal .modal-card-foot {
+    background: #1b102b;
+    color: #f4ecff;
+    border-color: #3c275d;
+  }
 </style>
 {% endblock %}
 {% block content %}
@@ -391,6 +405,24 @@
     </footer>
   </div>
 </div>
+
+<!-- Modal de Confirmação HTML (nunca bloqueado pelo navegador) -->
+<div id="confirm-modal" class="modal">
+  <div class="modal-background js-confirm-cancel"></div>
+  <div class="modal-card" style="max-width: 440px; width: calc(100% - 1.5rem);">
+    <header class="modal-card-head">
+      <p class="modal-card-title is-size-5 has-text-weight-bold">Confirmar ação</p>
+      <button type="button" class="delete js-confirm-cancel" aria-label="Fechar"></button>
+    </header>
+    <section class="modal-card-body">
+      <p id="confirm-modal-text" class="is-size-6"></p>
+    </section>
+    <footer class="modal-card-foot is-justify-content-flex-end" style="gap: 0.5rem;">
+      <button type="button" class="button is-light js-confirm-cancel">Cancelar</button>
+      <button type="button" class="button is-danger has-text-weight-bold" id="confirm-modal-ok">Confirmar</button>
+    </footer>
+  </div>
+</div>
 {% endblock %}
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
@@ -490,11 +522,33 @@
           });
       }
     });
+    var pendingForm = null;
+    document.addEventListener("click", function (e) {
+      if (e.target.closest(".js-confirm-cancel")) {
+        pendingForm = null;
+        document.getElementById("confirm-modal").classList.remove("is-active");
+      } else if (e.target.closest("#confirm-modal-ok")) {
+        var f = pendingForm;
+        pendingForm = null;
+        document.getElementById("confirm-modal").classList.remove("is-active");
+        if (f) {
+          f.setAttribute("data-confirmed", "1");
+          f.submit();
+        }
+      }
+    });
     document.addEventListener("submit", function (e) {
       var form = e.target.closest(".js-confirm-form");
-      if (form && !confirm(form.getAttribute("data-confirm") || "Confirmar ação?")) {
-        e.preventDefault();
+      if (!form) return;
+      if (form.getAttribute("data-confirmed") === "1") {
+        form.removeAttribute("data-confirmed");
+        return;
       }
+      e.preventDefault();
+      pendingForm = form;
+      document.getElementById("confirm-modal-text").textContent =
+        form.getAttribute("data-confirm") || "Confirmar ação?";
+      document.getElementById("confirm-modal").classList.add("is-active");
     });
   })();
 </script>
