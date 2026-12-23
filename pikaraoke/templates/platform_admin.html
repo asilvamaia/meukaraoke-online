@@ -130,6 +130,16 @@
     padding: 0.65rem 0.5rem;
     text-align: center;
   }
+  a.pa-kpi-link {
+    display: block;
+    text-decoration: none;
+    transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    cursor: pointer;
+  }
+  a.pa-kpi-link:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px rgba(104, 40, 171, 0.16);
+  }
   html[data-theme="dark"] .pa-page .has-text-grey-light,
   html[data-theme="dark"] .pa-page .pa-muted {
     color: #ccb9e6 !important;
@@ -272,12 +282,12 @@
       </div>
 
       <div class="columns is-multiline mb-3">
-        <div class="column is-2-desktop is-4-mobile"><div class="pa-kpi-card"><p class="is-size-7 pa-muted has-text-weight-semibold">Músicas</p><p class="title is-4 mb-0">{{ metrics.catalog.total_songs }}</p></div></div>
-        <div class="column is-2-desktop is-4-mobile"><div class="pa-kpi-card"><p class="is-size-7 pa-muted has-text-weight-semibold">Versões</p><p class="title is-4 mb-0">{{ metrics.catalog.total_versions }}</p></div></div>
-        <div class="column is-2-desktop is-4-mobile"><div class="pa-kpi-card"><p class="is-size-7 pa-muted has-text-weight-semibold">Disponíveis</p><p class="title is-4 mb-0 has-text-success">{{ metrics.catalog.available_versions }}</p></div></div>
-        <div class="column is-2-desktop is-4-mobile"><div class="pa-kpi-card"><p class="is-size-7 pa-muted has-text-weight-semibold">Indisponíveis</p><p class="title is-4 mb-0 has-text-danger">{{ metrics.catalog.unavailable_versions }}</p></div></div>
-        <div class="column is-2-desktop is-4-mobile"><div class="pa-kpi-card"><p class="is-size-7 pa-muted has-text-weight-semibold">Expiradas</p><p class="title is-4 mb-0 has-text-warning">{{ metrics.catalog.expired_versions }}</p></div></div>
-        <div class="column is-2-desktop is-4-mobile"><div class="pa-kpi-card"><p class="is-size-7 pa-muted has-text-weight-semibold">Pendentes</p><p class="title is-4 mb-0 has-text-info">{{ metrics.catalog.pending_review }}</p></div></div>
+        <div class="column is-2-desktop is-4-mobile"><a href="{{ url_for('platform_admin.catalog_list', status='all') }}" class="pa-kpi-card pa-kpi-link" title="Ver todas as músicas"><p class="is-size-7 pa-muted has-text-weight-semibold">Músicas</p><p class="title is-4 mb-0">{{ metrics.catalog.total_songs }}</p></a></div>
+        <div class="column is-2-desktop is-4-mobile"><a href="{{ url_for('platform_admin.catalog_list', status='all') }}" class="pa-kpi-card pa-kpi-link" title="Ver todas as versões"><p class="is-size-7 pa-muted has-text-weight-semibold">Versões</p><p class="title is-4 mb-0">{{ metrics.catalog.total_versions }}</p></a></div>
+        <div class="column is-2-desktop is-4-mobile"><a href="{{ url_for('platform_admin.catalog_list', status='available') }}" class="pa-kpi-card pa-kpi-link" title="Filtrar disponíveis"><p class="is-size-7 pa-muted has-text-weight-semibold">Disponíveis</p><p class="title is-4 mb-0 has-text-success">{{ metrics.catalog.available_versions }}</p></a></div>
+        <div class="column is-2-desktop is-4-mobile"><a href="{{ url_for('platform_admin.catalog_list', status='unavailable') }}" class="pa-kpi-card pa-kpi-link" title="Filtrar indisponíveis"><p class="is-size-7 pa-muted has-text-weight-semibold">Indisponíveis</p><p class="title is-4 mb-0 has-text-danger">{{ metrics.catalog.unavailable_versions }}</p></a></div>
+        <div class="column is-2-desktop is-4-mobile"><a href="{{ url_for('platform_admin.catalog_list', status='expired') }}" class="pa-kpi-card pa-kpi-link" title="Filtrar expiradas"><p class="is-size-7 pa-muted has-text-weight-semibold">Expiradas</p><p class="title is-4 mb-0 has-text-warning">{{ metrics.catalog.expired_versions }}</p></a></div>
+        <div class="column is-2-desktop is-4-mobile"><a href="{{ url_for('platform_admin.catalog_list', status='pending') }}" class="pa-kpi-card pa-kpi-link" title="Filtrar pendentes"><p class="is-size-7 pa-muted has-text-weight-semibold">Pendentes</p><p class="title is-4 mb-0 has-text-info">{{ metrics.catalog.pending_review }}</p></a></div>
       </div>
 
       <div class="columns is-multiline">

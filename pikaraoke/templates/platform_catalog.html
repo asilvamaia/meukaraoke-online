@@ -1,0 +1,337 @@
+{% extends 'layout.html' %}
+{% block title %}Catálogo Musical ({{ total }}) — {{ site_title }}{% endblock %}
+{% block head %}
+<style>
+  .pc-page .pc-theme-btn {
+    border-radius: 999px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    cursor: pointer;
+    padding: 0.45rem 0.95rem;
+    font-size: 0.85rem;
+  }
+  .pc-song-card {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    border-radius: 14px;
+    padding: 0.7rem 0.85rem;
+    margin-bottom: 0.65rem;
+    transition: transform 0.12s ease, box-shadow 0.15s ease;
+  }
+  .pc-song-card:hover {
+    transform: translateY(-1px);
+  }
+  .pc-thumb {
+    width: 112px;
+    height: 64px;
+    border-radius: 10px;
+    object-fit: cover;
+    flex-shrink: 0;
+    background: #231538;
+  }
+  .pc-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .pc-title {
+    font-weight: 800;
+    font-size: 0.98rem;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pc-artist {
+    font-size: 0.84rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pc-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.3rem;
+    align-items: center;
+  }
+  .pc-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .pc-filter-pill {
+    border-radius: 999px;
+    padding: 0.38rem 0.85rem;
+    font-size: 0.82rem;
+    font-weight: 700;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  @media (max-width: 640px) {
+    .pc-song-card {
+      flex-wrap: wrap;
+    }
+    .pc-thumb {
+      width: 92px;
+      height: 52px;
+    }
+    .pc-actions {
+      width: 100%;
+      justify-content: flex-start;
+    }
+  }
+
+  /* LIGHT MODE */
+  html[data-theme="light"] .pc-page { color: #29193f; }
+  html[data-theme="light"] .pc-page .title,
+  html[data-theme="light"] .pc-page .pc-title { color: #29193f; }
+  html[data-theme="light"] .pc-page .pc-artist,
+  html[data-theme="light"] .pc-page .pc-muted { color: #5d4a73; }
+  html[data-theme="light"] .pc-page .box {
+    background: #ffffff;
+    border: 1.5px solid #e5d8f6;
+    color: #29193f;
+  }
+  html[data-theme="light"] .pc-song-card {
+    background: #ffffff;
+    border: 1.5px solid #e6d9f7;
+    box-shadow: 0 3px 12px rgba(41, 25, 63, 0.05);
+  }
+  html[data-theme="light"] .pc-song-card:hover {
+    border-color: #b794eb;
+    box-shadow: 0 6px 18px rgba(104, 40, 171, 0.12);
+  }
+  html[data-theme="light"] .pc-page .pc-theme-btn {
+    background: #eee1ff;
+    color: #29193f;
+    border: 1.5px solid #c9afea;
+  }
+  html[data-theme="light"] .pc-filter-pill {
+    background: #f3ebff;
+    color: #3c1f6b;
+    border: 1px solid #d9c5f2;
+  }
+  html[data-theme="light"] .pc-filter-pill.is-active {
+    background: #6828ab;
+    color: #ffffff;
+    border-color: #6828ab;
+  }
+  html[data-theme="light"] .pc-page .input {
+    background: #ffffff;
+    color: #29193f;
+    border-color: #cab3e8;
+  }
+  html[data-theme="light"] .pc-page .input::placeholder { color: #7d6b94; }
+  html[data-theme="light"] .pc-page .tag:not(.is-success):not(.is-danger):not(.is-warning):not(.is-info):not(.is-primary) {
+    background: #eee1ff;
+    color: #3c1f6b;
+    font-weight: 600;
+  }
+
+  /* DARK MODE */
+  html[data-theme="dark"] .pc-page { color: #f4ecff; }
+  html[data-theme="dark"] .pc-page .pc-artist,
+  html[data-theme="dark"] .pc-page .pc-muted { color: #ccb9e6; }
+  html[data-theme="dark"] .pc-song-card {
+    background: #211435;
+    border: 1.5px solid #3c275d;
+  }
+  html[data-theme="dark"] .pc-song-card:hover {
+    border-color: #8b5cf6;
+  }
+  html[data-theme="dark"] .pc-page .pc-theme-btn {
+    background: #2f1d4a;
+    color: #ffe16d;
+    border: 1.5px solid #593b85;
+  }
+  html[data-theme="dark"] .pc-filter-pill {
+    background: #281842;
+    color: #e6d7fc;
+    border: 1px solid #482e70;
+  }
+  html[data-theme="dark"] .pc-filter-pill.is-active {
+    background: #ffe16d;
+    color: #29193f;
+    border-color: #ffe16d;
+  }
+</style>
+{% endblock %}
+{% block content %}
+<section class="mko-main section pc-page">
+  <div class="container is-max-desktop">
+    <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap mb-4" style="gap: 0.75rem;">
+      <div>
+        <a href="{{ url_for('platform_admin.dashboard') }}#catalogo" class="is-size-7 pc-muted" style="font-weight: 700;">
+          <i class="ph ph-arrow-left mr-1"></i> Voltar ao Painel
+        </a>
+        <h1 class="title is-3 mb-0 mt-1">
+          <i class="ph ph-music-notes mr-1"></i> Catálogo Musical
+          <span class="tag is-primary is-medium ml-1">{{ total }}</span>
+        </h1>
+      </div>
+      <div class="is-flex is-align-items-center" style="gap: 0.5rem;">
+        <button type="button" class="pc-theme-btn js-pc-theme-toggle" aria-label="Alternar tema claro ou escuro">
+          <span class="js-pc-theme-label">🌙 Escuro</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Busca & Filtros -->
+    <div class="box p-4 mb-4">
+      <form method="get" action="{{ url_for('platform_admin.catalog_list') }}" class="mb-3">
+        <input type="hidden" name="status" value="{{ status }}">
+        <div class="field has-addons">
+          <div class="control is-expanded">
+            <input class="input" type="text" name="q" value="{{ q }}" placeholder="Buscar por música, artista ou ID do YouTube...">
+          </div>
+          <div class="control">
+            <button type="submit" class="button is-primary has-text-weight-bold">
+              <i class="ph ph-magnifying-glass mr-1"></i> Buscar
+            </button>
+          </div>
+          {% if q %}
+          <div class="control">
+            <a href="{{ url_for('platform_admin.catalog_list', status=status) }}" class="button is-light">Limpar</a>
+          </div>
+          {% endif %}
+        </div>
+      </form>
+
+      <div class="is-flex is-flex-wrap-wrap" style="gap: 0.45rem;">
+        <a href="{{ url_for('platform_admin.catalog_list', status='all', q=q) }}" class="pc-filter-pill {% if status == 'all' %}is-active{% endif %}">
+          Todas ({{ metrics.total_songs }})
+        </a>
+        <a href="{{ url_for('platform_admin.catalog_list', status='available', q=q) }}" class="pc-filter-pill {% if status == 'available' %}is-active{% endif %}">
+          Disponíveis ({{ metrics.available_versions }})
+        </a>
+        <a href="{{ url_for('platform_admin.catalog_list', status='unavailable', q=q) }}" class="pc-filter-pill {% if status == 'unavailable' %}is-active{% endif %}">
+          Indisponíveis ({{ metrics.unavailable_versions }})
+        </a>
+        <a href="{{ url_for('platform_admin.catalog_list', status='expired', q=q) }}" class="pc-filter-pill {% if status == 'expired' %}is-active{% endif %}">
+          Expiradas ({{ metrics.expired_versions }})
+        </a>
+        <a href="{{ url_for('platform_admin.catalog_list', status='pending', q=q) }}" class="pc-filter-pill {% if status == 'pending' %}is-active{% endif %}">
+          Pendentes ({{ metrics.pending_review }})
+        </a>
+      </div>
+    </div>
+
+    <!-- Lista de Músicas (mesmo estilo da seleção do usuário) -->
+    {% if not items %}
+    <div class="box has-text-centered p-6">
+      <p class="title is-5 mb-2">Nenhuma música encontrada</p>
+      <p class="pc-muted is-size-7">
+        {% if q %}Tente outro termo de busca ou limpe os filtros.{% else %}O catálogo está vazio neste filtro.{% endif %}
+      </p>
+    </div>
+    {% else %}
+      <p class="is-size-7 pc-muted mb-2">
+        Exibindo <strong>{{ items | length }}</strong> de <strong>{{ total }}</strong> música(s) — página <strong>{{ page }}</strong> de <strong>{{ total_pages }}</strong>.
+      </p>
+      {% for song in items %}
+      <div class="pc-song-card">
+        {% if song.primary %}
+        <img class="pc-thumb" src="{{ song.primary.thumbnail }}" alt="{{ song.title }}" loading="lazy">
+        {% else %}
+        <div class="pc-thumb is-flex is-align-items-center is-justify-content-center"><i class="ph ph-music-note is-size-4 pc-muted"></i></div>
+        {% endif %}
+
+        <div class="pc-info">
+          <div class="pc-title" title="{{ song.title }}">{{ song.title }}</div>
+          <div class="pc-artist">{{ song.artist }}</div>
+          <div class="pc-meta">
+            {% if song.primary %}
+            <span class="tag is-small"><i class="ph ph-clock mr-1"></i>{{ song.primary.duration }}</span>
+            <span class="tag is-small">{{ song.primary.version_type_label }}</span>
+            {% if song.primary.availability_status == 'available' and song.primary.embeddable %}
+              <span class="tag is-small is-success is-light">Disponível</span>
+            {% else %}
+              <span class="tag is-small is-danger is-light">Indisponível</span>
+            {% endif %}
+            {% if song.primary.is_expired %}
+              <span class="tag is-small is-warning is-light">Expirada</span>
+            {% endif %}
+            {% endif %}
+            {% if song.curation_status == 'pending_review' %}
+              <span class="tag is-small is-info is-light">Pendente</span>
+            {% elif song.curation_status == 'blocked' %}
+              <span class="tag is-small is-danger">Bloqueada</span>
+            {% endif %}
+            {% if song.versions | length > 1 %}
+              <span class="tag is-small is-primary is-light">{{ song.versions | length }} versões</span>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="pc-actions">
+          {% if song.primary %}
+          <a href="{{ song.primary.youtube_url }}" target="_blank" rel="noopener noreferrer" class="button is-small is-light" title="Abrir no YouTube">
+            <i class="ph ph-play mr-1"></i> YouTube
+          </a>
+          {% endif %}
+          {% if song.curation_status != 'approved' %}
+          <form method="post" action="{{ url_for('platform_admin.catalog_edit', song_id=song.id) }}" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="curation_status" value="approved">
+            <button type="submit" class="button is-small is-success is-light">Aprovar</button>
+          </form>
+          {% endif %}
+          {% if song.curation_status != 'blocked' %}
+          <form method="post" action="{{ url_for('platform_admin.catalog_edit', song_id=song.id) }}" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="curation_status" value="blocked">
+            <button type="submit" class="button is-small is-danger is-light">Bloquear</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+
+      {% if total_pages > 1 %}
+      <nav class="pagination is-centered mt-5" role="navigation" aria-label="Paginação do catálogo">
+        {% if page > 1 %}
+        <a class="pagination-previous button is-light" href="{{ url_for('platform_admin.catalog_list', status=status, q=q, page=page-1) }}">Anterior</a>
+        {% endif %}
+        {% if page < total_pages %}
+        <a class="pagination-next button is-light" href="{{ url_for('platform_admin.catalog_list', status=status, q=q, page=page+1) }}">Próxima</a>
+        {% endif %}
+        <ul class="pagination-list">
+          <li><span class="pagination-link is-current">{{ page }} / {{ total_pages }}</span></li>
+        </ul>
+      </nav>
+      {% endif %}
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+  (function () {
+    function syncThemeLabels() {
+      var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      document.querySelectorAll(".js-pc-theme-label").forEach(function (el) {
+        el.textContent = isDark ? "☀️ Claro" : "🌙 Escuro";
+      });
+      var meta = document.getElementById("meta-theme-color");
+      if (meta) meta.setAttribute("content", isDark ? "#140d21" : "#fffaf5");
+    }
+    syncThemeLabels();
+    document.addEventListener("click", function (e) {
+      if (e.target.closest(".js-pc-theme-toggle")) {
+        var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        try { localStorage.setItem("meukaraoke-online-theme", next); } catch (err) {}
+        syncThemeLabels();
+      }
+    });
+  })();
+</script>
+{% endblock %}

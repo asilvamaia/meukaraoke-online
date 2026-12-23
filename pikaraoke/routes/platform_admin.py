@@ -575,3 +575,127 @@ def catalog_export():
     )
     resp.headers["Content-Disposition"] = 'attachment; filename="catalogo-meukaraoke-online.json"'
     return resp
+
+
+@bp.route("/catalogo", methods=["GET"])
+def catalog_list():
+    """Paginated visual browser of the global catalog for platform admins."""
+    if not _is_platform_admin():
+        return redirect(url_for("platform_admin.dashboard"))
+
+    q = str(request.args.get("q", "")).strip()
+    status = str(request.args.get("status", "all")).strip().lower()
+    if status not in ("all", "available", "unavailable", "expired", "pending"):
+        status = "all"
+    try:
+        page = max(1, int(request.args.get("page", 1)))
+    except (TypeError, ValueError):
+        page = 1
+    per_page = 50
+    now = utcnow()
+
+    with session_scope() as db:
+        stmt = (
+            select(Song)
+            .options(selectinload(Song.versions))
+            .order_by(Song.updated_at.desc(), Song.title.asc())
+        )
+        if q:
+            norm_q = normalize_search_text(q)
+            like_q = f"%{norm_q}%"
+            stmt = stmt.where(
+                Song.search_text.ilike(like_q)
+                | Song.normalized_title.ilike(like_q)
+                | Song.normalized_artist.ilike(like_q)
+                | Song.versions.any(SongVersion.youtube_video_id.ilike(f"%{q}%"))
+            )
+
+        if status == "pending":
+            stmt = stmt.where(Song.curation_status == "pending_review")
+        elif status == "available":
+            stmt = stmt.where(
+                Song.versions.any(
+                    (SongVersion.availability_status == "available")
+                    & (SongVersion.embeddable.is_(True))
+                )
+            )
+        elif status == "unavailable":
+            stmt = stmt.where(
+                Song.versions.any(
+                    SongVersion.availability_status.in_(
+                        ("unavailable", "removed", "private", "blocked")
+                    )
+                    | SongVersion.embeddable.is_(False)
+                )
+            )
+        elif status == "expired":
+            stmt = stmt.where(
+                Song.versions.any(SongVersion.metadata_expires_at < now)
+            )
+
+        total = db.execute(
+            select(func.count()).select_from(stmt.subquery())
+        ).scalar_one()
+        total_pages = max(1, (total + per_page - 1) // per_page)
+        if page > total_pages:
+            page = total_pages
+        songs_rows = (
+            db.execute(stmt.offset((page - 1) * per_page).limit(per_page))
+            .scalars()
+            .all()
+        )
+
+        items = []
+        for s in songs_rows:
+            versions = []
+            for v in sorted(s.versions, key=lambda x: x.updated_at, reverse=True):
+                dur_s = v.duration_seconds or 0
+                dur_fmt = f"{dur_s // 60}:{dur_s % 60:02d}" if dur_s > 0 else "—"
+                is_expired = bool(v.metadata_expires_at and v.metadata_expires_at < now)
+                versions.append(
+                    {
+                        "id": v.id,
+                        "youtube_video_id": v.youtube_video_id,
+                        "youtube_title": v.youtube_title,
+                        "thumbnail": v.thumbnail_reference
+                        or f"https://i.ytimg.com/vi/{v.youtube_video_id}/hqdefault.jpg",
+                        "duration": dur_fmt,
+                        "version_type_label": VERSION_TYPE_LABELS.get(
+                            v.version_type, v.version_type or "Karaokê"
+                        ),
+                        "availability_status": v.availability_status,
+                        "embeddable": v.embeddable,
+                        "is_expired": is_expired,
+                        "metadata_source": v.metadata_source,
+                        "youtube_url": f"https://www.youtube.com/watch?v={v.youtube_video_id}",
+                    }
+                )
+            primary = versions[0] if versions else None
+            items.append(
+                {
+                    "id": s.id,
+                    "title": s.title,
+                    "artist": s.artist or "Desconhecido",
+                    "language": s.language or "pt-BR",
+                    "genre": s.genre or "",
+                    "curation_status": s.curation_status,
+                    "primary": primary,
+                    "versions": versions,
+                }
+            )
+
+        catalog_metrics = get_catalog_metrics(db)
+
+    return render_template(
+        "platform_catalog.html",
+        site_title=APP_NAME,
+        csrf_token=_ensure_admin_csrf(),
+        items=items,
+        total=total,
+        page=page,
+        per_page=per_page,
+        total_pages=total_pages,
+        q=q,
+        status=status,
+        metrics=catalog_metrics,
+    )
