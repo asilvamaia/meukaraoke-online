@@ -20,7 +20,7 @@ from flask import (
     session,
     url_for,
 )
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import selectinload
 
 from pikaraoke import VERSION
@@ -28,8 +28,10 @@ from pikaraoke.db import check_db_health, session_scope
 from pikaraoke.lib.branding import APP_NAME
 from pikaraoke.models import (
     CatalogImport,
+    Favorite,
     Participant,
     PlayHistory,
+    QueueItem,
     Room,
     Song,
     SongReference,
@@ -701,3 +703,141 @@ def catalog_list():
         status=status,
         metrics=catalog_metrics,
     )
+
+
+@bp.route("/catalogo/excluir/<song_id>", methods=["POST"])
+def catalog_delete_song(song_id: str):
+    """Permanently delete a song and its versions from the global catalog."""
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    with session_scope() as db:
+        song = db.get(Song, song_id)
+        if song is not None:
+            vids = [v.youtube_video_id for v in song.versions]
+            if vids:
+                db.execute(delete(QueueItem).where(QueueItem.video_id.in_(vids)))
+                db.execute(delete(Favorite).where(Favorite.video_id.in_(vids)))
+                db.execute(delete(SongVersion).where(SongVersion.song_id == song.id))
+                db.execute(delete(SongReference).where(SongReference.video_id.in_(vids)))
+            db.delete(song)
+    status = request.form.get("status", "all")
+    q = request.form.get("q", "")
+    page = request.form.get("page", 1)
+    if request.is_json:
+        return jsonify({"ok": True})
+    return redirect(url_for("platform_admin.catalog_list", status=status, q=q, page=page))
+
+
+@bp.route("/catalogo/substitutas/<song_id>", methods=["GET"])
+def catalog_find_replacements(song_id: str):
+    """Search YouTube Data API for available karaoke replacements for a song."""
+    if not _is_platform_admin():
+        return jsonify({"ok": False, "error": "Não autorizado."}), 401
+    cfg = current_app.config["APP_CONFIG"]
+    with session_scope() as db:
+        song = db.get(Song, song_id)
+        if song is None:
+            return jsonify({"ok": False, "error": "Música não encontrada."}), 404
+        existing_vids = {v.youtube_video_id for v in song.versions}
+        query = f"{song.title} {song.artist or ''} karaoke".strip()
+        yt = YouTubeService(cfg)
+        res = yt.search_external(db, query, max_results=6)
+        candidates = []
+        for item in res.get("results", []):
+            vid = item.get("video_id") or item.get("youtube_video_id") or ""
+            if not vid or vid in existing_vids:
+                continue
+            dur_s = item.get("duration_seconds") or 0
+            dur_fmt = item.get("duration") or (
+                f"{dur_s // 60}:{dur_s % 60:02d}" if dur_s > 0 else "—"
+            )
+            candidates.append(
+                {
+                    "youtube_video_id": vid,
+                    "title": item.get("youtube_title") or item.get("title") or vid,
+                    "channel": item.get("artist") or item.get("channel") or "",
+                    "duration": dur_fmt,
+                    "duration_seconds": dur_s,
+                    "thumbnail": item.get("thumbnail")
+                    or f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
+                    "youtube_url": f"https://www.youtube.com/watch?v={vid}",
+                }
+            )
+    return jsonify(
+        {
+            "ok": True,
+            "query": query,
+            "quota_warning": res.get("quota_warning"),
+            "candidates": candidates,
+        }
+    )
+
+
+@bp.route("/catalogo/substituir/<song_id>", methods=["POST"])
+def catalog_replace_song(song_id: str):
+    """Replace unavailable version(s) of a song with a newly validated YouTube video."""
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    cfg = current_app.config["APP_CONFIG"]
+    data = request.get_json(silent=True) if request.is_json else request.form
+    new_vid = extract_youtube_video_id((data or {}).get("youtube_video_id") or (data or {}).get("youtube_url"))
+    if not new_vid:
+        return jsonify({"ok": False, "error": "ID de vídeo inválido."}), 400
+    with session_scope() as db:
+        song = db.get(Song, song_id)
+        if song is None:
+            return jsonify({"ok": False, "error": "Música não encontrada."}), 404
+        # Fetch fresh metadata via videos.list
+        yt = YouTubeService(cfg)
+        fetched = yt.fetch_videos_batch(db, [new_vid])
+        meta = fetched.get(new_vid)
+        if meta and not meta.get("embeddable", True):
+            return jsonify({"ok": False, "error": "Esse vídeo não permite incorporação."}), 400
+        old_bad_vids = [
+            v.youtube_video_id
+            for v in song.versions
+            if v.youtube_video_id != new_vid
+            and (v.availability_status != "available" or not v.embeddable)
+        ]
+        # Remove broken versions so the card becomes healthy/available immediately
+        for bad_vid in old_bad_vids:
+            db.execute(delete(QueueItem).where(QueueItem.video_id == bad_vid))
+            db.execute(delete(Favorite).where(Favorite.video_id == bad_vid))
+            db.execute(
+                delete(SongVersion).where(
+                    SongVersion.song_id == song.id,
+                    SongVersion.youtube_video_id == bad_vid,
+                )
+            )
+            db.execute(delete(SongReference).where(SongReference.video_id == bad_vid))
+        # Ensure the replacement version is linked to this exact song and marked approved
+        upsert_catalog_entry(
+            db,
+            youtube_video_id=new_vid,
+            youtube_title=(meta or {}).get("youtube_title")
+            or f"{song.title} - {song.artist or ''}".strip(" -"),
+            title=song.title,
+            artist=song.artist,
+            genre=song.genre,
+            language=song.language or "pt-BR",
+            duration_seconds=(meta or {}).get("duration_seconds"),
+            thumbnail_reference=(meta or {}).get("thumbnail_reference"),
+            youtube_channel_id=(meta or {}).get("youtube_channel_id"),
+            youtube_channel_title=(meta or {}).get("youtube_channel_title"),
+            embeddable=True,
+            availability_status="available",
+            metadata_source="admin_replace",
+            curation_status="approved",
+            validated_now=True,
+            max_age_days=cfg.catalog_metadata_max_age_days,
+        )
+        song.curation_status = "approved"
+        song.updated_at = utcnow()
+    if request.is_json:
+        return jsonify({"ok": True})
+    status = request.form.get("status", "all")
+    q = request.form.get("q", "")
+    page = request.form.get("page", 1)
+    return redirect(url_for("platform_admin.catalog_list", status=status, q=q, page=page))

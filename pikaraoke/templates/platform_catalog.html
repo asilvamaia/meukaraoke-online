@@ -162,6 +162,38 @@
     color: #29193f;
     border-color: #ffe16d;
   }
+  .pc-cand-card {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem;
+    border-radius: 12px;
+    margin-bottom: 0.55rem;
+    border: 1px solid rgba(139, 92, 246, 0.28);
+  }
+  html[data-theme="light"] .pc-cand-card { background: #f8f3ff; color: #29193f; }
+  html[data-theme="dark"] .pc-cand-card { background: #26173d; color: #f4ecff; }
+  .pc-cand-thumb {
+    width: 96px;
+    height: 54px;
+    border-radius: 8px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+  html[data-theme="light"] #replace-modal .modal-card-head,
+  html[data-theme="light"] #replace-modal .modal-card-body,
+  html[data-theme="light"] #replace-modal .modal-card-foot {
+    background: #ffffff;
+    color: #29193f;
+    border-color: #e5d8f6;
+  }
+  html[data-theme="dark"] #replace-modal .modal-card-head,
+  html[data-theme="dark"] #replace-modal .modal-card-body,
+  html[data-theme="dark"] #replace-modal .modal-card-foot {
+    background: #1b102b;
+    color: #f4ecff;
+    border-color: #3c275d;
+  }
 </style>
 {% endblock %}
 {% block content %}
@@ -277,6 +309,16 @@
             <i class="ph ph-play mr-1"></i> YouTube
           </a>
           {% endif %}
+          <button
+            type="button"
+            class="button is-small is-info {% if song.primary and song.primary.availability_status == 'available' and song.primary.embeddable %}is-light{% endif %} js-find-replace"
+            data-song-id="{{ song.id }}"
+            data-song-title="{{ song.title }}"
+            data-song-artist="{{ song.artist }}"
+            title="Procurar vídeo substituto no YouTube"
+          >
+            <i class="ph ph-arrows-clockwise mr-1"></i> Substituir
+          </button>
           {% if song.curation_status != 'approved' %}
           <form method="post" action="{{ url_for('platform_admin.catalog_edit', song_id=song.id) }}" style="display:inline;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -288,9 +330,18 @@
           <form method="post" action="{{ url_for('platform_admin.catalog_edit', song_id=song.id) }}" style="display:inline;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="curation_status" value="blocked">
-            <button type="submit" class="button is-small is-danger is-light">Bloquear</button>
+            <button type="submit" class="button is-small is-warning is-light">Bloquear</button>
           </form>
           {% endif %}
+          <form method="post" action="{{ url_for('platform_admin.catalog_delete_song', song_id=song.id) }}" style="display:inline;" class="js-confirm-form" data-confirm="Excluir '{{ song.title }}' do catálogo definitivamente?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="status" value="{{ status }}">
+            <input type="hidden" name="q" value="{{ q }}">
+            <input type="hidden" name="page" value="{{ page }}">
+            <button type="submit" class="button is-small is-danger is-light" title="Excluir música do catálogo">
+              <i class="ph ph-trash mr-1"></i> Excluir
+            </button>
+          </form>
         </div>
       </div>
       {% endfor %}
@@ -311,10 +362,29 @@
     {% endif %}
   </div>
 </section>
+
+<!-- Modal de Busca de Vídeo Substituto -->
+<div id="replace-modal" class="modal">
+  <div class="modal-background js-close-replace"></div>
+  <div class="modal-card" style="max-width: 640px; width: calc(100% - 1.5rem);">
+    <header class="modal-card-head">
+      <p class="modal-card-title is-size-5 has-text-weight-bold" id="replace-modal-title">Substituir vídeo</p>
+      <button type="button" class="delete js-close-replace" aria-label="Fechar"></button>
+    </header>
+    <section class="modal-card-body">
+      <p class="is-size-7 pc-muted mb-3" id="replace-modal-subtitle">Buscando alternativas no YouTube...</p>
+      <div id="replace-modal-list"></div>
+    </section>
+    <footer class="modal-card-foot is-justify-content-flex-end">
+      <button type="button" class="button is-light js-close-replace">Fechar</button>
+    </footer>
+  </div>
+</div>
 {% endblock %}
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
   (function () {
+    var CSRF_TOKEN = {{ csrf_token | tojson }};
     function syncThemeLabels() {
       var isDark = document.documentElement.getAttribute("data-theme") === "dark";
       document.querySelectorAll(".js-pc-theme-label").forEach(function (el) {
@@ -330,6 +400,89 @@
         document.documentElement.setAttribute("data-theme", next);
         try { localStorage.setItem("meukaraoke-online-theme", next); } catch (err) {}
         syncThemeLabels();
+        return;
+      }
+      if (e.target.closest(".js-close-replace")) {
+        document.getElementById("replace-modal").classList.remove("is-active");
+        return;
+      }
+      var repBtn = e.target.closest(".js-find-replace");
+      if (repBtn) {
+        var songId = repBtn.getAttribute("data-song-id");
+        var title = repBtn.getAttribute("data-song-title") || "";
+        var artist = repBtn.getAttribute("data-song-artist") || "";
+        var modal = document.getElementById("replace-modal");
+        var sub = document.getElementById("replace-modal-subtitle");
+        var list = document.getElementById("replace-modal-list");
+        document.getElementById("replace-modal-title").textContent = "Substituir: " + title;
+        sub.textContent = "Buscando opções de karaokê no YouTube para \"" + title + (artist ? " - " + artist : "") + "\"...";
+        list.innerHTML = "";
+        modal.classList.add("is-active");
+        fetch("/plataforma/catalogo/substitutas/" + encodeURIComponent(songId))
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (!data.ok) {
+              sub.textContent = data.error || "Erro ao buscar substitutas.";
+              return;
+            }
+            if (data.quota_warning) {
+              sub.textContent = data.quota_warning;
+            } else {
+              sub.textContent = data.candidates.length
+                ? "Escolha abaixo a melhor versão para substituir o vídeo indisponível:"
+                : "Nenhuma alternativa disponível encontrada agora no YouTube.";
+            }
+            list.innerHTML = "";
+            (data.candidates || []).forEach(function (c) {
+              var card = document.createElement("div");
+              card.className = "pc-cand-card";
+              card.innerHTML =
+                '<img class="pc-cand-thumb" src="' + window.mkoEscape(c.thumbnail) + '" alt="">' +
+                '<div style="flex:1;min-width:0;">' +
+                  '<div class="has-text-weight-bold is-size-7" style="word-break:break-word;">' + window.mkoEscape(c.title) + '</div>' +
+                  '<div class="is-size-7 pc-muted">' + window.mkoEscape(c.channel) + ' • ' + window.mkoEscape(c.duration) + '</div>' +
+                '</div>' +
+                '<div class="is-flex is-flex-direction-column" style="gap:0.25rem;flex-shrink:0;">' +
+                  '<button type="button" class="button is-small is-success js-use-replacement" data-vid="' + window.mkoEscape(c.youtube_video_id) + '">Usar esta</button>' +
+                  '<a class="button is-small is-light" href="' + window.mkoEscape(c.youtube_url) + '" target="_blank" rel="noopener noreferrer">Ver</a>' +
+                '</div>';
+              card.querySelector(".js-use-replacement").addEventListener("click", function () {
+                var btn = this;
+                btn.disabled = true;
+                btn.textContent = "Salvando...";
+                fetch("/plataforma/catalogo/substituir/" + encodeURIComponent(songId), {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF_TOKEN },
+                  body: JSON.stringify({ youtube_video_id: c.youtube_video_id, csrf_token: CSRF_TOKEN })
+                })
+                  .then(function (r) { return r.json(); })
+                  .then(function (res) {
+                    if (res.ok) {
+                      window.location.reload();
+                    } else {
+                      btn.disabled = false;
+                      btn.textContent = "Usar esta";
+                      alert(res.error || "Não foi possível substituir.");
+                    }
+                  })
+                  .catch(function () {
+                    btn.disabled = false;
+                    btn.textContent = "Usar esta";
+                    alert("Erro de conexão ao substituir.");
+                  });
+              });
+              list.appendChild(card);
+            });
+          })
+          .catch(function () {
+            sub.textContent = "Falha de comunicação ao buscar no YouTube.";
+          });
+      }
+    });
+    document.addEventListener("submit", function (e) {
+      var form = e.target.closest(".js-confirm-form");
+      if (form && !confirm(form.getAttribute("data-confirm") || "Confirmar ação?")) {
+        e.preventDefault();
       }
     });
   })();
