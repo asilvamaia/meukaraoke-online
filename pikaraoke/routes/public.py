@@ -228,3 +228,119 @@ def health():
         ),
         status_code,
     )
+
+
+@bp.route("/ready")
+def ready():
+    """Minimal readiness probe for orchestrators and proxies."""
+    db_ok = check_db_health()
+    return jsonify({"ready": db_ok}), (200 if db_ok else 503)
+
+
+@bp.route("/status")
+def status_page():
+    """Public plain-language operational status page (never exposes internal secrets)."""
+    cfg = current_app.config["APP_CONFIG"]
+    if not cfg.ff_status_page:
+        return Response(status=404)
+    from pikaraoke.models import utcnow
+    from pikaraoke.services.youtube_service import get_quota_status
+
+    db_ok = check_db_health()
+    yt_state = "unconfigured"
+    if cfg.youtube_api_key:
+        try:
+            with session_scope() as db:
+                q = get_quota_status(db, cfg)
+            yt_state = "ok" if q["remaining_search_calls"] > 0 else "limited"
+        except Exception:
+            yt_state = "limited"
+    return render_template(
+        "status.html",
+        site_title=APP_NAME,
+        db_ok=db_ok,
+        yt_state=yt_state,
+        overall_ok=(db_ok and yt_state == "ok"),
+        checked_at=utcnow().strftime("%d/%m/%Y %H:%M UTC"),
+    )
+
+
+@bp.route("/feedback", methods=["POST"])
+def submit_feedback():
+    """Optional non-intrusive user feedback / issue report endpoint."""
+    cfg = current_app.config["APP_CONFIG"]
+    if not cfg.ff_feedback:
+        return jsonify({"ok": False, "error": "Envio de feedback desativado no momento."}), 404
+    from pikaraoke.models import UserFeedback, utcnow
+    from pikaraoke.security import sanitize_text
+    from pikaraoke.services.evolution_service import parse_coarse_device
+
+    limiter = current_app.config["RATE_LIMITER"]
+    if not limiter.allow(f"feedback:{get_client_ip()}", limit=5, window_seconds=300):
+        return jsonify({"ok": False, "error": "Muitos envios recentes. Aguarde alguns minutos."}), 429
+
+    data = request.get_json(silent=True) if request.is_json else request.form
+    allowed_cats = {"tv", "mobile", "playback", "search", "queue", "suggestion", "other"}
+    cat = str((data or {}).get("category", "other")).strip().lower()
+    if cat not in allowed_cats:
+        cat = "other"
+    message = sanitize_text((data or {}).get("message"), 1200)
+    if not message or len(message) < 5:
+        return jsonify({"ok": False, "error": "Descreva brevemente sua sugestão ou problema."}), 400
+    contact = sanitize_text((data or {}).get("contact"), 120)
+    plat, br = parse_coarse_device(request.headers.get("User-Agent"))
+    now = utcnow()
+    with session_scope() as db:
+        db.add(
+            UserFeedback(
+                category=cat,
+                message=message,
+                contact=contact,
+                device_hint=f"{plat} / {br}",
+                status="new",
+                created_at=now,
+                updated_at=now,
+            )
+        )
+    return jsonify({"ok": True, "message": "Obrigado! Sua mensagem foi registrada."})
+
+
+@bp.route("/retrospectiva/<token>")
+def retrospective_view(token: str):
+    """Read-only shareable post-party retrospective with expiration & privacy toggle."""
+    cfg = current_app.config["APP_CONFIG"]
+    if not cfg.ff_retrospective:
+        return Response(status=404)
+    import json
+    from sqlalchemy import select
+    from pikaraoke.models import RoomRetrospective, utcnow
+
+    clean_tok = str(token or "").strip()[:64]
+    with session_scope() as db:
+        retro = db.execute(
+            select(RoomRetrospective).where(RoomRetrospective.share_token == clean_tok)
+        ).scalar_one_or_none()
+        now = utcnow()
+        if retro is None or not retro.is_enabled or retro.expires_at < now:
+            return render_template(
+                "retrospective.html",
+                site_title=APP_NAME,
+                available=False,
+                summary={},
+                hide_participants=False,
+                expires_str="",
+            ), 404
+        try:
+            summary = json.loads(retro.summary_json or "{}")
+        except Exception:
+            summary = {}
+        hide_p = bool(retro.hide_participants)
+        exp_str = retro.expires_at.strftime("%d/%m/%Y %H:%M UTC")
+    return render_template(
+        "retrospective.html",
+        site_title=APP_NAME,
+        available=True,
+        summary=summary,
+        hide_participants=hide_p,
+        expires_str=exp_str,
+    )

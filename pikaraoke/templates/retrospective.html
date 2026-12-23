@@ -1,0 +1,249 @@
+{% extends 'layout.html' %}
+{% block title %}Retrospectiva — {{ summary.room_name }} | {{ site_title }}{% endblock %}
+{% block head %}
+<style>
+  .rt-hero {
+    border-radius: 22px;
+    padding: 2rem 1.5rem;
+    text-align: center;
+    background: linear-gradient(135deg, #6828ab 0%, #3a1863 100%);
+    color: #fffaf5;
+    box-shadow: 0 12px 32px rgba(41, 25, 63, 0.18);
+  }
+  .rt-hero strong, .rt-hero .title { color: #ffe16d; }
+  .rt-stat {
+    border-radius: 14px;
+    padding: 0.9rem;
+    text-align: center;
+    background: rgba(104, 40, 171, 0.08);
+    border: 1px solid rgba(104, 40, 171, 0.16);
+  }
+  .rt-award {
+    border-radius: 14px;
+    padding: 0.9rem 1rem;
+    margin-bottom: 0.65rem;
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    background: rgba(255, 225, 109, 0.22);
+    border: 1.5px solid rgba(234, 179, 8, 0.35);
+  }
+  #rt-canvas-preview {
+    max-width: 100%;
+    max-height: 460px;
+    border-radius: 14px;
+    box-shadow: 0 8px 24px rgba(41, 25, 63, 0.18);
+  }
+</style>
+{% endblock %}
+{% block content %}
+<section class="mko-main section">
+  <div class="container is-max-desktop">
+    {% if not available %}
+    <div class="box has-text-centered p-6">
+      <p class="title is-4 mb-2">Retrospectiva indisponível</p>
+      <p class="is-size-6 mb-4" style="opacity:0.8;">Este link expirou ou foi desativado pelo anfitrião.</p>
+      <a href="{{ url_for('public.landing') }}" class="button is-primary">Ir para Meu Karaokê Online</a>
+    </div>
+    {% else %}
+    <div class="rt-hero mb-4">
+      <p class="is-size-7 mb-1" style="letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.9;">Retrospectiva da Festa</p>
+      <h1 class="title is-2 mb-1">{{ summary.room_name }}</h1>
+      <p class="is-size-6">{{ summary.date }} &bull; {{ summary.duration_min }} min de festa</p>
+    </div>
+
+    <div class="columns is-multiline mb-4">
+      <div class="column is-3-desktop is-6-mobile"><div class="rt-stat"><p class="is-size-7">Participantes</p><p class="title is-3 mb-0">{{ summary.participants_count }}</p></div></div>
+      <div class="column is-3-desktop is-6-mobile"><div class="rt-stat"><p class="is-size-7">Músicas concluídas</p><p class="title is-3 mb-0">{{ summary.completed_count }}</p></div></div>
+      <div class="column is-3-desktop is-6-mobile"><div class="rt-stat"><p class="is-size-7">Duetos</p><p class="title is-3 mb-0">{{ summary.duets_count }}</p></div></div>
+      <div class="column is-3-desktop is-6-mobile"><div class="rt-stat"><p class="is-size-7">Reações &amp; Votos</p><p class="title is-3 mb-0">{{ summary.reactions_count + summary.votes_count }}</p></div></div>
+    </div>
+
+    {% if summary.awards and not hide_participants %}
+    <div class="box p-4 mb-4">
+      <h2 class="title is-5 mb-3">Destaques da Noite</h2>
+      {% for a in summary.awards %}
+      <div class="rt-award">
+        <span style="font-size: 1.8rem;">{{ a.badge }}</span>
+        <div>
+          <p class="is-size-7 has-text-weight-bold">{{ a.title }}</p>
+          <p class="is-size-5 has-text-weight-bold">{{ a.winner }}</p>
+          <p class="is-size-7" style="opacity:0.8;">{{ a.detail }}</p>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if summary.top_songs %}
+    <div class="box p-4 mb-4">
+      <h2 class="title is-5 mb-3">Músicas Mais Cantadas</h2>
+      <ol class="ml-4">
+        {% for ts in summary.top_songs %}
+        <li class="mb-1"><strong>{{ ts.title }}</strong> <span class="is-size-7" style="opacity:0.75;">({{ ts.count }}x)</span></li>
+        {% endfor %}
+      </ol>
+    </div>
+    {% endif %}
+
+    <!-- Gerador de Card Compartilhável (100% no navegador, zero carga no servidor!) -->
+    <div class="box p-4 mb-4">
+      <h2 class="title is-5 mb-2">Compartilhar Card da Festa</h2>
+      <p class="is-size-7 mb-3" style="opacity:0.78;">
+        A imagem é gerada diretamente no seu navegador, sem código da festa, sem PIN da TV e sem dados sensíveis.
+      </p>
+      <div class="is-flex is-flex-wrap-wrap is-align-items-center mb-3" style="gap: 0.5rem;">
+        <div class="select is-small">
+          <select id="rt-format">
+            <option value="1080x1920">Instagram Stories (1080 × 1920)</option>
+            <option value="1080x1350">Instagram Feed (1080 × 1350)</option>
+            <option value="1080x1080">Quadrado (1080 × 1080)</option>
+          </select>
+        </div>
+        <label class="checkbox is-size-7">
+          <input type="checkbox" id="rt-hide-names" {% if hide_participants %}checked{% endif %}> Ocultar apelidos
+        </label>
+        <button type="button" class="button is-small is-primary has-text-weight-bold" id="rt-dl-png">Baixar PNG</button>
+        <button type="button" class="button is-small is-link is-light has-text-weight-bold" id="rt-dl-jpg">Baixar JPG</button>
+        <button type="button" class="button is-small is-success is-light has-text-weight-bold" id="rt-share-btn">Compartilhar</button>
+      </div>
+      <div class="has-text-centered">
+        <canvas id="rt-canvas-preview" width="1080" height="1920"></canvas>
+      </div>
+    </div>
+
+    <p class="has-text-centered is-size-7" style="opacity:0.65;">
+      Link somente leitura &bull; Expira em {{ expires_str }} &bull; Meu Karaokê (meukaraoke.app.br)
+    </p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+{% if available %}
+<script nonce="{{ csp_nonce }}">
+  (function () {
+    var SUMMARY = {{ summary | tojson }};
+    var canvas = document.getElementById("rt-canvas-preview");
+    var ctx = canvas.getContext("2d");
+    var fmtSel = document.getElementById("rt-format");
+    var hideChk = document.getElementById("rt-hide-names");
+
+    function drawCard() {
+      var parts = fmtSel.value.split("x");
+      var W = parseInt(parts[0], 10);
+      var H = parseInt(parts[1], 10);
+      canvas.width = W;
+      canvas.height = H;
+      var hide = hideChk.checked;
+
+      // Brand background (cream + lilac + violet + yellow accents)
+      var bg = ctx.createLinearGradient(0, 0, W, H);
+      bg.addColorStop(0, "#fffaf5");
+      bg.addColorStop(0.55, "#f2e7ff");
+      bg.addColorStop(1, "#e5d3ff");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Decorative circles
+      ctx.fillStyle = "rgba(255, 225, 109, 0.38)";
+      ctx.beginPath(); ctx.arc(W * 0.9, H * 0.1, W * 0.24, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255, 199, 216, 0.38)";
+      ctx.beginPath(); ctx.arc(W * 0.1, H * 0.88, W * 0.26, 0, Math.PI * 2); ctx.fill();
+
+      // Header pill
+      ctx.fillStyle = "#6828ab";
+      ctx.beginPath(); ctx.roundRect(W * 0.22, H * 0.08, W * 0.56, 68, 34); ctx.fill();
+      ctx.fillStyle = "#ffe16d";
+      ctx.font = "800 32px 'Bricolage Grotesque', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("RETROSPECTIVA DA FESTA", W / 2, H * 0.08 + 45);
+
+      // Room title
+      ctx.fillStyle = "#29193f";
+      ctx.font = "800 72px 'Bricolage Grotesque', sans-serif";
+      ctx.fillText(String(SUMMARY.room_name || "Nossa Festa").slice(0, 26), W / 2, H * 0.22);
+      ctx.font = "600 34px 'DM Sans', sans-serif";
+      ctx.fillStyle = "#5d4a73";
+      ctx.fillText((SUMMARY.date || "") + " • " + (SUMMARY.duration_min || 0) + " min", W / 2, H * 0.265);
+
+      // KPI grid
+      var stats = [
+        { lbl: "PARTICIPANTES", val: String(SUMMARY.participants_count || 0) },
+        { lbl: "MÚSICAS", val: String(SUMMARY.completed_count || 0) },
+        { lbl: "DUETOS", val: String(SUMMARY.duets_count || 0) },
+        { lbl: "REAÇÕES", val: String((SUMMARY.reactions_count || 0) + (SUMMARY.votes_count || 0)) }
+      ];
+      var boxW = W * 0.4;
+      var boxH = 175;
+      var startY = H * 0.32;
+      stats.forEach(function (st, idx) {
+        var col = idx % 2;
+        var row = Math.floor(idx / 2);
+        var x = W * 0.08 + col * (boxW + W * 0.04);
+        var y = startY + row * (boxH + 34);
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#29193f";
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.roundRect(x, y, boxW, boxH, 26); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#6828ab";
+        ctx.font = "800 68px 'Bricolage Grotesque', sans-serif";
+        ctx.fillText(st.val, x + boxW / 2, y + 96);
+        ctx.fillStyle = "#5d4a73";
+        ctx.font = "700 24px 'DM Sans', sans-serif";
+        ctx.fillText(st.lbl, x + boxW / 2, y + 142);
+      });
+
+      // Awards (optional, hidden if hide_participants is checked)
+      var curY = startY + 2 * (boxH + 34) + 56;
+      if (!hide && SUMMARY.awards && SUMMARY.awards.length) {
+        ctx.fillStyle = "#29193f";
+        ctx.font = "800 40px 'Bricolage Grotesque', sans-serif";
+        ctx.fillText("DESTAQUES DA NOITE", W / 2, curY);
+        curY += 36;
+        SUMMARY.awards.slice(0, 3).forEach(function (a) {
+          ctx.fillStyle = "#ffe16d";
+          ctx.strokeStyle = "#29193f";
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.roundRect(W * 0.08, curY, W * 0.84, 108, 22); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#29193f";
+          ctx.font = "800 32px 'DM Sans', sans-serif";
+          ctx.fillText((a.badge || "🏆") + " " + a.title + ": " + a.winner, W / 2, curY + 64);
+          curY += 126;
+        });
+      }
+
+      // Footer branding
+      ctx.fillStyle = "#29193f";
+      ctx.font = "800 42px 'Bricolage Grotesque', sans-serif";
+      ctx.fillText("Meu Karaokê", W / 2, H - 108);
+      ctx.fillStyle = "#6828ab";
+      ctx.font = "700 28px 'DM Sans', sans-serif";
+      ctx.fillText("meukaraoke.app.br", W / 2, H - 64);
+    }
+
+    drawCard();
+    fmtSel.addEventListener("change", drawCard);
+    hideChk.addEventListener("change", drawCard);
+
+    function download(mime, ext) {
+      var a = document.createElement("a");
+      a.download = "retrospectiva-meu-karaoke." + ext;
+      a.href = canvas.toDataURL(mime, 0.92);
+      a.click();
+    }
+    document.getElementById("rt-dl-png").addEventListener("click", function () { download("image/png", "png"); });
+    document.getElementById("rt-dl-jpg").addEventListener("click", function () { download("image/jpeg", "jpg"); });
+    document.getElementById("rt-share-btn").addEventListener("click", function () {
+      var txt = "Nossa festa '" + SUMMARY.room_name + "' no Meu Karaokê Online teve " + (SUMMARY.completed_count || 0) + " músicas cantadas! Crie a sua em https://meukaraoke.app.br";
+      if (navigator.share) {
+        navigator.share({ title: "Retrospectiva — Meu Karaokê", text: txt, url: window.location.href }).catch(function () {});
+      } else if (navigator.clipboard) {
+        navigator.clipboard.writeText(txt + "\n" + window.location.href);
+        if (window.mkoToast) window.mkoToast("Texto copiado para compartilhar!", "success");
+      }
+    });
+  })();
+</script>
+{% endif %}
+{% endblock %}

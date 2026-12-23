@@ -1,0 +1,82 @@
+{% extends 'layout.html' %}
+{% block title %}Status do Sistema — {{ site_title }}{% endblock %}
+{% block head %}
+<style>
+  .st-card {
+    border-radius: 16px;
+    padding: 1.25rem;
+    margin-bottom: 1rem;
+  }
+  .st-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.7rem 0;
+    border-bottom: 1px solid rgba(104, 40, 171, 0.12);
+  }
+  .st-row:last-child { border-bottom: none; }
+  .st-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: inline-block;
+    margin-right: 0.45rem;
+  }
+  .st-dot.ok { background: #16a34a; box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.18); }
+  .st-dot.warn { background: #eab308; box-shadow: 0 0 0 4px rgba(234, 179, 8, 0.2); }
+  .st-dot.err { background: #dc2626; box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.18); }
+</style>
+{% endblock %}
+{% block content %}
+<section class="mko-main section">
+  <div class="container is-max-tablet">
+    <div class="has-text-centered mb-5">
+      <a href="{{ url_for('public.landing') }}" class="is-size-7" style="font-weight: 700;">← Voltar para o início</a>
+      <h1 class="title is-2 mt-2 mb-1">Status do Sistema</h1>
+      <p class="is-size-6" style="opacity: 0.8;">Acompanhe em tempo real a disponibilidade do Meu Karaokê Online.</p>
+    </div>
+
+    <div class="box st-card has-text-centered">
+      {% if overall_ok %}
+        <p class="title is-4 mb-1"><span class="st-dot ok"></span>Todos os sistemas operacionais</p>
+        <p class="is-size-7" style="opacity: 0.75;">Festas, fila, TV e catálogo funcionando normalmente.</p>
+      {% else %}
+        <p class="title is-4 mb-1"><span class="st-dot warn"></span>Atenção operacional em um ou mais componentes</p>
+        <p class="is-size-7" style="opacity: 0.75;">As festas ativas continuam usando o catálogo local disponível.</p>
+      {% endif %}
+    </div>
+
+    <div class="box st-card">
+      <div class="st-row">
+        <div><strong>Salas e Festas</strong><br><span class="is-size-7" style="opacity:0.7;">Criação de salas, fila e WebSockets</span></div>
+        <span class="tag {% if db_ok %}is-success{% else %}is-danger{% endif %} is-light has-text-weight-bold">
+          {{ 'Operacional' if db_ok else 'Indisponível' }}
+        </span>
+      </div>
+      <div class="st-row">
+        <div><strong>Pesquisa Local (Catálogo)</strong><br><span class="is-size-7" style="opacity:0.7;">Busca instantânea sem consumir cota externa</span></div>
+        <span class="tag {% if db_ok %}is-success{% else %}is-danger{% endif %} is-light has-text-weight-bold">
+          {{ 'Operacional' if db_ok else 'Degradado' }}
+        </span>
+      </div>
+      <div class="st-row">
+        <div><strong>Pesquisa Externa (YouTube)</strong><br><span class="is-size-7" style="opacity:0.7;">Descoberta de músicas inéditas</span></div>
+        <span class="tag {% if yt_state == 'ok' %}is-success{% elif yt_state == 'limited' %}is-warning{% else %}is-light{% endif %} is-light has-text-weight-bold">
+          {% if yt_state == 'ok' %}Operacional{% elif yt_state == 'limited' %}Cota limitada{% else %}Indisponível{% endif %}
+        </span>
+      </div>
+      <div class="st-row">
+        <div><strong>Reprodução na TV</strong><br><span class="is-size-7" style="opacity:0.7;">Player oficial do YouTube diretamente no navegador</span></div>
+        <span class="tag is-success is-light has-text-weight-bold">Operacional</span>
+      </div>
+    </div>
+
+    <div class="box st-card">
+      <h2 class="title is-6 mb-2">Atualizado em {{ checked_at }}</h2>
+      <p class="is-size-7" style="opacity: 0.78;">
+        Encontrou algum problema? Envie um aviso pela opção <strong>Enviar sugestão ou informar problema</strong> dentro da sua festa.
+      </p>
+    </div>
+  </div>
+</section>
+{% endblock %}

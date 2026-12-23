@@ -202,6 +202,20 @@ def api_search(code: str):
                 if item.get("video_id") and item["video_id"] not in seen_vids:
                     merged.append(item)
                     seen_vids.add(item["video_id"])
+            if cfg.ff_search_analytics and len(q) >= 3:
+                from pikaraoke.services.evolution_service import check_quota_alerts, record_search_telemetry
+
+                record_search_telemetry(
+                    db,
+                    raw_query=q,
+                    room_id=room.id,
+                    local_results_count=len(cat_res["results"]),
+                    source=yt_res["source"] if yt_res.get("results") else cat_res["source"],
+                    external_called=True,
+                    response_ms=int(cat_res.get("elapsed_ms", 0)),
+                    had_error=bool(yt_res.get("source") == "youtube_error"),
+                )
+                check_quota_alerts(db, cfg)
             return jsonify(
                 {
                     "ok": True,
@@ -215,6 +229,19 @@ def api_search(code: str):
                     "api_configured": bool(cfg.youtube_api_key),
                     "quota_warning": yt_res.get("quota_warning"),
                 }
+            )
+
+        if cfg.ff_search_analytics and q and len(q) >= 3:
+            from pikaraoke.services.evolution_service import record_search_telemetry
+
+            record_search_telemetry(
+                db,
+                raw_query=q,
+                room_id=room.id,
+                local_results_count=len(cat_res["results"]),
+                source=cat_res["source"],
+                external_called=False,
+                response_ms=int(cat_res.get("elapsed_ms", 0)),
             )
 
         return jsonify(
@@ -913,3 +940,157 @@ def api_update_my_nickname(code: str):
         db.flush()
         _emit_snapshot(db, room)
         return jsonify({"ok": True, "nickname": new_nick})
+
+
+@bp.route("/autocomplete", methods=["GET"])
+def api_autocomplete(code: str):
+    """Local-only autocomplete suggestions (NEVER calls YouTube Data API)."""
+    cfg = current_app.config["APP_CONFIG"]
+    if not cfg.ff_local_autocomplete:
+        return jsonify({"ok": True, "suggestions": []})
+    with session_scope() as db:
+        room, _p, _s, err = _require_participant(db, code)
+        if err:
+            return err
+        q = sanitize_text(request.args.get("q"), 80)
+        if not q or len(q) < 2:
+            return jsonify({"ok": True, "suggestions": []})
+        res = search_catalog(db, q, page=1, per_page=6)
+        suggestions = [
+            {
+                "title": r.get("title") or "",
+                "artist": r.get("artist") or "",
+                "video_id": r.get("video_id") or "",
+                "label": f"{r.get('title') or ''} — {r.get('artist') or ''}".strip(" —"),
+            }
+            for r in res.get("results", [])[:6]
+        ]
+        return jsonify({"ok": True, "suggestions": suggestions, "source": "catalog_local"})
+
+
+@bp.route("/rate-version", methods=["POST"])
+def api_rate_version(code: str):
+    """Independent karaoke VIDEO quality feedback (separate from singer score)."""
+    cfg = current_app.config["APP_CONFIG"]
+    if not cfg.ff_version_ratings:
+        return jsonify({"ok": False, "error": "Avaliação de versão desativada."}), 404
+    from pikaraoke.models import VersionRating
+    from pikaraoke.services.evolution_service import (
+        VERSION_RATING_CATEGORIES,
+        recalculate_version_quality,
+    )
+
+    with session_scope() as db:
+        room, participant, _s, err = _require_participant(db, code, require_csrf=True)
+        if err:
+            return err
+        assert room is not None and participant is not None
+        limiter = current_app.config["RATE_LIMITER"]
+        if not limiter.allow(f"rate_ver:{room.id}:{participant.id}", limit=15, window_seconds=300):
+            return jsonify({"ok": False, "error": "Aguarde antes de enviar mais avaliações."}), 429
+
+        body = request.get_json(silent=True) or {}
+        playback_id = sanitize_text(body.get("playback_id"), 64)
+        video_id = sanitize_text(body.get("video_id"), 16)
+        category = str(body.get("category", "")).strip().lower()
+        comment = sanitize_text(body.get("comment"), 300)
+        if not playback_id or not video_id or category not in VERSION_RATING_CATEGORIES:
+            return jsonify({"ok": False, "error": "Dados de avaliação inválidos."}), 400
+
+        existing = db.execute(
+            select(VersionRating).where(
+                VersionRating.playback_id == playback_id,
+                VersionRating.participant_id == participant.id,
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            return jsonify({"ok": False, "error": "Você já avaliou esta versão nesta apresentação."}), 409
+
+        _lbl, is_pos = VERSION_RATING_CATEGORIES[category]
+        db.add(
+            VersionRating(
+                room_id=room.id,
+                playback_id=playback_id,
+                video_id=video_id,
+                participant_id=participant.id,
+                category=category,
+                is_positive=is_pos,
+                comment=comment,
+            )
+        )
+        db.flush()
+        score, q_label = recalculate_version_quality(
+            db, video_id, min_samples=cfg.version_rating_min_samples
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "message": "Obrigado pelo feedback sobre a versão!",
+                "quality_score": score,
+                "quality_label": q_label,
+            }
+        )
+
+
+@bp.route("/retrospective", methods=["POST"])
+def api_create_retrospective(code: str):
+    """Host-only: generate/refresh read-only shareable party retrospective link."""
+    cfg = current_app.config["APP_CONFIG"]
+    if not cfg.ff_retrospective:
+        return jsonify({"ok": False, "error": "Retrospectiva desativada."}), 404
+    from pikaraoke.services.evolution_service import build_room_retrospective
+
+    with session_scope() as db:
+        room, participant, _s, err = _require_participant(
+            db, code, require_host_or_kj=True, require_csrf=True
+        )
+        if err:
+            return err
+        assert room is not None
+        retro = build_room_retrospective(db, room, cfg)
+        base = (cfg.public_base_url or request.host_url).rstrip("/")
+        return jsonify(
+            {
+                "ok": True,
+                "share_token": retro.share_token,
+                "url": f"{base}/retrospectiva/{retro.share_token}",
+                "is_enabled": retro.is_enabled,
+                "hide_participants": retro.hide_participants,
+                "expires_at": retro.expires_at.isoformat(),
+            }
+        )
+
+
+@bp.route("/retrospective/toggle", methods=["POST"])
+def api_toggle_retrospective(code: str):
+    """Host-only: enable/disable, hide nicknames, or delete the party retrospective."""
+    from pikaraoke.models import RoomRetrospective
+
+    with session_scope() as db:
+        room, _p, _s, err = _require_participant(
+            db, code, require_host_or_kj=True, require_csrf=True
+        )
+        if err:
+            return err
+        assert room is not None
+        retro = db.execute(
+            select(RoomRetrospective).where(RoomRetrospective.room_id == room.id)
+        ).scalar_one_or_none()
+        if retro is None:
+            return jsonify({"ok": False, "error": "Retrospectiva não encontrada."}), 404
+        body = request.get_json(silent=True) or {}
+        if body.get("delete"):
+            db.delete(retro)
+            return jsonify({"ok": True, "deleted": True})
+        if "is_enabled" in body:
+            retro.is_enabled = bool(body["is_enabled"])
+        if "hide_participants" in body:
+            retro.hide_participants = bool(body["hide_participants"])
+        db.flush()
+        return jsonify(
+            {
+                "ok": True,
+                "is_enabled": retro.is_enabled,
+                "hide_participants": retro.hide_participants,
+            }
+        )
