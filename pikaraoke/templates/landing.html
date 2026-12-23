@@ -119,6 +119,15 @@
         </div>
       </div>
 
+      <div class="has-text-centered mb-5">
+        <p class="title is-5 mb-2">Veja como funciona em 30 segundos</p>
+        <div style="max-width: 280px; margin: 0 auto; border-radius: 22px; overflow: hidden; border: 3px solid #29193f; box-shadow: 0 10px 24px rgba(41,25,63,0.18); background: #140d21;">
+          <video controls preload="metadata" playsinline poster="{{ url_for('static', filename='promo/poster-online.jpg') }}" style="display: block; width: 100%; aspect-ratio: 9 / 16; object-fit: cover;">
+            <source src="{{ url_for('static', filename='promo/online-demo.mp4') }}" type="video/mp4">
+          </video>
+        </div>
+      </div>
+
       <hr>
       <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap" style="gap: 0.75rem;">
         <p class="is-size-7 has-text-grey-light">
