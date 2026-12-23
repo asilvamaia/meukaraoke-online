@@ -686,10 +686,12 @@ def catalog_list():
 
         catalog_metrics = get_catalog_metrics(db)
 
+    if "mko_platform_csrf" not in session:
+        session["mko_platform_csrf"] = secrets.token_hex(16)
     return render_template(
         "platform_catalog.html",
         site_title=APP_NAME,
-        csrf_token=_ensure_admin_csrf(),
+        csrf_token=session["mko_platform_csrf"],
         items=items,
         total=total,
         page=page,
