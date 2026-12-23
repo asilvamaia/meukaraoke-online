@@ -972,6 +972,7 @@ def catalog_replace_song(song_id: str):
     return redirect(url_for("platform_admin.catalog_list", status=status, q=q, page=page))
 
 
+
 @bp.route("/catalogo/duplicatas", methods=["GET"])
 def catalog_duplicates():
     """List songs with matching cleaned titles so admins can keep only one version."""
