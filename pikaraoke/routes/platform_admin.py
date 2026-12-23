@@ -45,6 +45,7 @@ from pikaraoke.services.catalog_service import (
     GENRE_DEFINITIONS,
     VERSION_TYPE_LABELS,
     export_catalog_json,
+    find_duplicate_groups,
     get_catalog_metrics,
     get_saved_sources,
     import_csv_or_json,
@@ -884,6 +885,54 @@ def catalog_replace_song(song_id: str):
     q = request.form.get("q", "")
     page = request.form.get("page", 1)
     return redirect(url_for("platform_admin.catalog_list", status=status, q=q, page=page))
+
+
+@bp.route("/catalogo/duplicatas", methods=["GET"])
+def catalog_duplicates():
+    """List songs with matching cleaned titles so admins can keep only one version."""
+    if not _is_platform_admin():
+        return redirect(url_for("platform_admin.dashboard"))
+    with session_scope() as db:
+        groups = find_duplicate_groups(db)
+    total_extra = sum(g["count"] - 1 for g in groups)
+    if "mko_platform_csrf" not in session:
+        session["mko_platform_csrf"] = secrets.token_hex(16)
+    return render_template(
+        "platform_duplicates.html",
+        site_title=APP_NAME,
+        csrf_token=session["mko_platform_csrf"],
+        groups=groups,
+        total_groups=len(groups),
+        total_extra=total_extra,
+    )
+
+
+@bp.route("/catalogo/duplicatas/manter", methods=["POST"])
+def catalog_duplicates_keep():
+    """Keep one selected song from a duplicate group and delete the other selected IDs."""
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    keep_id = str(request.form.get("keep_song_id", "")).strip()
+    delete_ids = [
+        str(x).strip()
+        for x in request.form.getlist("delete_song_ids")
+        if str(x).strip() and str(x).strip() != keep_id
+    ]
+    if keep_id and delete_ids:
+        with session_scope() as db:
+            for sid in delete_ids:
+                song = db.get(Song, sid)
+                if song is None:
+                    continue
+                vids = [v.youtube_video_id for v in song.versions]
+                if vids:
+                    db.execute(delete(QueueItem).where(QueueItem.video_id.in_(vids)))
+                    db.execute(delete(Favorite).where(Favorite.video_id.in_(vids)))
+                    db.execute(delete(SongVersion).where(SongVersion.song_id == song.id))
+                    db.execute(delete(SongReference).where(SongReference.video_id.in_(vids)))
+                db.delete(song)
+    return redirect(url_for("platform_admin.catalog_duplicates"))
 
 
 @bp.route("/catalogo/revalidar/<song_id>", methods=["POST"])

@@ -277,6 +277,7 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button type="submit" class="button is-info is-light"><i class="ph ph-check-circle mr-1"></i> Validar Lote (50)</button>
           </form>
+          <a href="{{ url_for('platform_admin.catalog_duplicates') }}" class="button is-warning is-light"><i class="ph ph-copy mr-1"></i> Verificar Duplicatas</a>
           <a href="{{ url_for('platform_admin.catalog_export') }}" class="button is-link is-light"><i class="ph ph-download-simple mr-1"></i> Exportar JSON</a>
         </div>
       </div>

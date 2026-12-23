@@ -1,0 +1,172 @@
+{% extends 'layout.html' %}
+{% block title %}Verificar Duplicatas ({{ total_groups }}) — {{ site_title }}{% endblock %}
+{% block head %}
+<style>
+  .pd-page .pd-theme-btn {
+    border-radius: 999px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    cursor: pointer;
+    padding: 0.45rem 0.95rem;
+    font-size: 0.85rem;
+  }
+  .pd-group {
+    border-radius: 14px;
+    padding: 1rem;
+    margin-bottom: 1rem;
+  }
+  .pd-song-row {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.6rem;
+    border-radius: 10px;
+    margin-top: 0.55rem;
+  }
+  .pd-thumb {
+    width: 104px;
+    height: 58px;
+    border-radius: 8px;
+    object-fit: cover;
+    flex-shrink: 0;
+    background: #231538;
+  }
+  .pd-info { flex: 1; min-width: 0; }
+  .pd-actions { display: flex; align-items: center; gap: 0.4rem; flex-shrink: 0; flex-wrap: wrap; }
+  @media (max-width: 640px) {
+    .pd-song-row { flex-wrap: wrap; }
+    .pd-actions { width: 100%; justify-content: flex-start; }
+  }
+  html[data-theme="light"] .pd-page { color: #29193f; }
+  html[data-theme="light"] .pd-page .title { color: #29193f; }
+  html[data-theme="light"] .pd-page .pd-muted { color: #5d4a73; }
+  html[data-theme="light"] .pd-group { background: #ffffff; border: 1.5px solid #e5d8f6; box-shadow: 0 3px 12px rgba(41,25,63,0.05); }
+  html[data-theme="light"] .pd-song-row { background: #f8f3ff; border: 1px solid #e2d4f5; }
+  html[data-theme="light"] .pd-page .pd-theme-btn { background: #eee1ff; color: #29193f; border: 1.5px solid #c9afea; }
+  html[data-theme="dark"] .pd-page { color: #f4ecff; }
+  html[data-theme="dark"] .pd-page .pd-muted { color: #ccb9e6; }
+  html[data-theme="dark"] .pd-group { background: #1f1333; border: 1.5px solid #3c275d; }
+  html[data-theme="dark"] .pd-song-row { background: #291a42; border: 1px solid #442d69; }
+  html[data-theme="dark"] .pd-page .pd-theme-btn { background: #2f1d4a; color: #ffe16d; border: 1.5px solid #593b85; }
+</style>
+{% endblock %}
+{% block content %}
+<section class="mko-main section pd-page">
+  <div class="container is-max-desktop">
+    <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap mb-4" style="gap: 0.75rem;">
+      <div>
+        <a href="{{ url_for('platform_admin.dashboard') }}#catalogo" class="is-size-7 pd-muted" style="font-weight: 700;">
+          <i class="ph ph-arrow-left mr-1"></i> Voltar ao Painel
+        </a>
+        <h1 class="title is-3 mb-0 mt-1">
+          <i class="ph ph-copy mr-1"></i> Verificar Duplicatas
+          <span class="tag is-warning is-light is-medium ml-1">{{ total_groups }} grupo(s)</span>
+        </h1>
+        <p class="is-size-7 pd-muted mt-1">
+          Encontramos <strong>{{ total_extra }}</strong> música(s) repetida(s) pelo nome. Escolha <strong>Manter só esta</strong> na melhor versão para remover as demais daquele grupo.
+        </p>
+      </div>
+      <button type="button" class="pd-theme-btn js-pd-theme-toggle" aria-label="Alternar tema">
+        <span class="js-pd-theme-label">🌙 Escuro</span>
+      </button>
+    </div>
+
+    {% if not groups %}
+    <div class="pd-group has-text-centered p-6">
+      <p class="title is-5 mb-2">Nenhuma duplicata encontrada! 🎉</p>
+      <p class="pd-muted is-size-7">Seu catálogo está limpo e organizado.</p>
+    </div>
+    {% else %}
+      {% for g in groups %}
+      <div class="pd-group">
+        <div class="is-flex is-justify-content-space-between is-align-items-center">
+          <h2 class="title is-6 mb-0">
+            {{ g.display_title }}
+            <span class="tag is-small is-warning is-light ml-1">{{ g.count }}x</span>
+          </h2>
+        </div>
+
+        {% for s in g.songs %}
+        <div class="pd-song-row">
+          {% if s.thumbnail %}
+          <img class="pd-thumb" src="{{ s.thumbnail }}" alt="{{ s.title }}" loading="lazy">
+          {% else %}
+          <div class="pd-thumb is-flex is-align-items-center is-justify-content-center"><i class="ph ph-music-note pd-muted"></i></div>
+          {% endif %}
+          <div class="pd-info">
+            <div class="has-text-weight-bold is-size-6" style="line-height: 1.2;">{{ s.title }}</div>
+            <div class="is-size-7 pd-muted">{{ s.artist }} &bull; {{ s.duration }}</div>
+            <div class="mt-1">
+              {% if s.available %}
+                <span class="tag is-small is-success is-light">Disponível</span>
+              {% elif not s.embeddable %}
+                <span class="tag is-small is-danger is-light">Bloqueado p/ TV</span>
+              {% else %}
+                <span class="tag is-small is-danger is-light">Indisponível</span>
+              {% endif %}
+            </div>
+          </div>
+          <div class="pd-actions">
+            {% if s.youtube_url %}
+            <a href="{{ s.youtube_url }}" target="_blank" rel="noopener noreferrer" class="button is-small is-light">
+              <i class="ph ph-play mr-1"></i> Ver
+            </a>
+            {% endif %}
+            <form method="post" action="{{ url_for('platform_admin.catalog_duplicates_keep') }}" class="js-confirm-form" data-confirm="Manter apenas '{{ s.title }} ({{ s.artist }})' e excluir as outras {{ g.count - 1 }} deste grupo?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="keep_song_id" value="{{ s.id }}">
+              {% for other in g.songs %}
+                {% if other.id != s.id %}
+                <input type="hidden" name="delete_song_ids" value="{{ other.id }}">
+                {% endif %}
+              {% endfor %}
+              <button type="submit" class="button is-small is-success has-text-weight-bold">
+                <i class="ph ph-check mr-1"></i> Manter só esta
+              </button>
+            </form>
+            <form method="post" action="{{ url_for('platform_admin.catalog_delete_song', song_id=s.id) }}" class="js-confirm-form" data-confirm="Excluir '{{ s.title }}' definitivamente?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button type="submit" class="button is-small is-danger is-light" title="Excluir esta versão">
+                <i class="ph ph-trash"></i>
+              </button>
+            </form>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+  (function () {
+    function syncThemeLabels() {
+      var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      document.querySelectorAll(".js-pd-theme-label").forEach(function (el) {
+        el.textContent = isDark ? "☀️ Claro" : "🌙 Escuro";
+      });
+      var meta = document.getElementById("meta-theme-color");
+      if (meta) meta.setAttribute("content", isDark ? "#140d21" : "#fffaf5");
+    }
+    syncThemeLabels();
+    document.addEventListener("click", function (e) {
+      if (e.target.closest(".js-pd-theme-toggle")) {
+        var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        try { localStorage.setItem("meukaraoke-online-theme", next); } catch (err) {}
+        syncThemeLabels();
+      }
+    });
+    document.addEventListener("submit", function (e) {
+      var form = e.target.closest(".js-confirm-form");
+      if (form && !confirm(form.getAttribute("data-confirm") || "Confirmar ação?")) {
+        e.preventDefault();
+      }
+    });
+  })();
+</script>
+{% endblock %}

@@ -864,3 +864,82 @@ def get_saved_sources(db: Session, sync_interval_days: int = 15) -> list[dict[st
             entry["total_imported"] += int(im.imported_count or 0)
             entry["runs_count"] += 1
     return list(grouped.values())
+
+
+_DUP_NOISE_RE = re.compile(
+    r"\b(karaoke|karaoke version|version|versao|playback|instrumental|acoustic|acustico|"
+    r"violao|piano|ao vivo|live|hd|4k|lyrics|letra|cover|original key|key|tom|"
+    r"com back vocal|karafun|sing king|musisi|dueto|duet|remasterizado|remastered|"
+    r"official|oficial|classic collection|retro|em hd|with lyrics|single edit)\b",
+    re.I,
+)
+_DUP_SKIP_TITLE_RE = re.compile(
+    r"(songs with|\|version\s*\||karafun|original key\))",
+    re.I,
+)
+
+
+def _dup_base_title(raw_title: str) -> str:
+    """Compute a noise-stripped normalized title key for duplicate detection."""
+    if not raw_title or _DUP_SKIP_TITLE_RE.search(raw_title):
+        return ""
+    s = normalize_search_text(raw_title)
+    s = _DUP_NOISE_RE.sub(" ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s if len(s) >= 4 else ""
+
+
+def find_duplicate_groups(db: Session, max_groups: int = 120) -> list[dict[str, Any]]:
+    """Group songs that share the same cleaned title so admins can pick the best version."""
+    songs = (
+        db.execute(select(Song).options(selectinload(Song.versions)).order_by(Song.title.asc()))
+        .scalars()
+        .all()
+    )
+    buckets: dict[str, list[dict[str, Any]]] = {}
+    for s in songs:
+        key = _dup_base_title(s.title)
+        if not key:
+            continue
+        primary = (
+            sorted(
+                s.versions,
+                key=lambda v: (
+                    0 if (v.availability_status == "available" and v.embeddable) else 1,
+                    v.updated_at,
+                ),
+            )[0]
+            if s.versions
+            else None
+        )
+        dur_s = primary.duration_seconds if primary and primary.duration_seconds else 0
+        buckets.setdefault(key, []).append(
+            {
+                "id": s.id,
+                "title": s.title,
+                "artist": s.artist or "Desconhecido",
+                "versions_count": len(s.versions),
+                "available": bool(
+                    primary and primary.availability_status == "available" and primary.embeddable
+                ),
+                "embeddable": bool(primary.embeddable) if primary else False,
+                "duration": f"{dur_s // 60}:{dur_s % 60:02d}" if dur_s > 0 else "—",
+                "thumbnail": (
+                    primary.thumbnail_reference
+                    or f"https://i.ytimg.com/vi/{primary.youtube_video_id}/hqdefault.jpg"
+                )
+                if primary
+                else "",
+                "youtube_url": f"https://www.youtube.com/watch?v={primary.youtube_video_id}"
+                if primary
+                else "",
+                "youtube_title": primary.youtube_title if primary else s.title,
+            }
+        )
+    groups = [
+        {"key": k, "display_title": items[0]["title"], "songs": items, "count": len(items)}
+        for k, items in buckets.items()
+        if len(items) > 1
+    ]
+    groups.sort(key=lambda g: (-g["count"], g["key"]))
+    return groups[:max_groups]
