@@ -1,5 +1,5 @@
 {% extends 'layout.html' %}
-{% block title %}Meu Karaokê Online — Karaokê grátis na TV e celular{% endblock %}
+{% block title %}{{ t('landing.title') }}{% endblock %}
 {% block head %}
 <style>
   .mko-hero-box {
@@ -29,6 +29,13 @@
   <div class="container is-max-desktop">
     <div class="box mko-hero-box p-5 p-6-tablet">
       <div class="has-text-centered mb-6">
+        <div class="is-flex is-justify-content-flex-end mb-2">
+          <nav class="mko-lang-switcher" aria-label="{{ t('common.language') }}">
+            {% for code, short_label, full_label in supported_langs %}
+            <a href="/lang/{{ code }}" class="{% if current_lang == code %}is-active{% endif %}" title="{{ full_label }}">{{ short_label }}</a>
+            {% endfor %}
+          </nav>
+        </div>
         <div class="mb-4">
           <span class="mko-wordmark is-lg">
             <img src="{{ url_for('static', filename='images/microphone.png') }}" alt="">
@@ -37,12 +44,12 @@
         </div>
         <div class="mb-3">
           <span class="tag is-primary is-medium is-rounded has-text-weight-bold">
-            <i class="ph ph-globe mr-1"></i> 100% Online &bull; Gratuito &bull; Sem Cadastro
+            <i class="ph ph-globe mr-1"></i> {{ t('landing.badge') }}
           </span>
         </div>
-        <h1 class="title is-2 has-text-weight-bold mb-3">Sua festa de karaokê em qualquer tela</h1>
+        <h1 class="title is-2 has-text-weight-bold mb-3">{{ t('landing.hero_title') }}</h1>
         <p class="subtitle is-5 has-text-grey-light mx-auto" style="max-width: 560px;">
-          Abra na Smart TV, computador ou tablet, compartilhe o QR Code e deixe todo mundo escolher músicas pelo próprio celular.
+          {{ t('landing.hero_sub') }}
         </p>
       </div>
 
@@ -53,20 +60,20 @@
               <span class="icon is-large has-text-success mb-3" style="font-size: 2.5rem;">
                 <i class="ph ph-microphone-stage"></i>
               </span>
-              <h2 class="title is-4 mb-2">Criar uma festa</h2>
+              <h2 class="title is-4 mb-2">{{ t('landing.create_title') }}</h2>
               <p class="has-text-grey-light mb-5">
-                Gere sua sala em segundos com QR Code, tela da TV e controle total da fila.
+                {{ t('landing.create_desc') }}
               </p>
               <a href="{{ url_for('public.create_party') }}" class="button is-success is-medium is-fullwidth has-text-weight-bold">
                 <span class="icon"><i class="ph ph-plus-circle"></i></span>
-                <span>Criar festa agora</span>
+                <span>{{ t('landing.create_btn') }}</span>
               </a>
               <form method="post" action="{{ url_for('public.create_party') }}" class="mt-3">
-                <input type="hidden" name="room_name" value="Festa Teste">
-                <input type="hidden" name="host_nickname" value="Anfitrião">
+                <input type="hidden" name="room_name" value="{{ t('landing.test_room_name') }}">
+                <input type="hidden" name="host_nickname" value="{{ t('landing.test_host_name') }}">
                 <button type="submit" class="button is-link is-light is-fullwidth has-text-weight-semibold">
                   <span class="icon"><i class="ph ph-lightning"></i></span>
-                  <span>Testar agora em 1 clique</span>
+                  <span>{{ t('landing.test_btn') }}</span>
                 </button>
               </form>
             </div>
@@ -79,17 +86,17 @@
               <span class="icon is-large has-text-link mb-3" style="font-size: 2.5rem;">
                 <i class="ph ph-qr-code"></i>
               </span>
-              <h2 class="title is-4 mb-2">Entrar em uma festa</h2>
+              <h2 class="title is-4 mb-2">{{ t('landing.join_title') }}</h2>
               <p class="has-text-grey-light mb-4">
-                Digite o código de 6 caracteres exibido na TV ou escaneie o QR Code.
+                {{ t('landing.join_desc') }}
               </p>
               <form action="{{ url_for('public.join_party') }}" method="get" class="field has-addons">
                 <div class="control is-expanded">
-                  <input class="input is-medium mko-code-badge has-text-centered" type="text" name="codigo" maxlength="6" placeholder="EX: K7M2X9" required style="text-transform: uppercase;">
+                  <input class="input is-medium mko-code-badge has-text-centered" type="text" name="codigo" maxlength="6" placeholder="{{ t('landing.join_placeholder') }}" required style="text-transform: uppercase;">
                 </div>
                 <div class="control">
                   <button type="submit" class="button is-primary is-medium has-text-weight-bold">
-                    Entrar
+                    {{ t('landing.join_btn') }}
                   </button>
                 </div>
               </form>
@@ -100,11 +107,11 @@
 
       <div class="mko-tv-strip is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap mb-5" style="gap: 0.75rem;">
         <div>
-          <p class="has-text-weight-bold is-size-6 mb-0"><i class="ph ph-television mr-1 has-text-info"></i> Está na Smart TV ou Telão?</p>
-          <p class="is-size-7 has-text-grey-light mb-0">Crie a festa no celular e conecte sua TV com o Código + PIN.</p>
+          <p class="has-text-weight-bold is-size-6 mb-0"><i class="ph ph-television mr-1 has-text-info"></i> {{ t('landing.tv_strip_title') }}</p>
+          <p class="is-size-7 has-text-grey-light mb-0">{{ t('landing.tv_strip_desc') }}</p>
         </div>
         <a href="{{ url_for('rooms.tv_connect') }}" class="button is-info is-small has-text-weight-bold">
-          <span>Conectar Telão (/tv)</span>
+          <span>{{ t('landing.tv_strip_btn') }}</span>
           <span class="icon"><i class="ph ph-arrow-right"></i></span>
         </a>
       </div>
@@ -112,23 +119,23 @@
       <div class="columns is-multiline has-text-centered mb-5">
         <div class="column is-4">
           <span class="icon is-medium has-text-warning mb-2" style="font-size: 1.8rem;"><i class="ph ph-television"></i></span>
-          <p class="has-text-weight-bold">1. Abra na TV</p>
-          <p class="is-size-7 has-text-grey-light">Reprodução direta pelo YouTube na Smart TV, PC ou HDMI.</p>
+          <p class="has-text-weight-bold">{{ t('landing.step1_title') }}</p>
+          <p class="is-size-7 has-text-grey-light">{{ t('landing.step1_desc') }}</p>
         </div>
         <div class="column is-4">
           <span class="icon is-medium has-text-info mb-2" style="font-size: 1.8rem;"><i class="ph ph-device-mobile"></i></span>
-          <p class="has-text-weight-bold">2. Celular vira controle</p>
-          <p class="is-size-7 has-text-grey-light">Convidados pesquisam músicas, entram na fila e mandam reações.</p>
+          <p class="has-text-weight-bold">{{ t('landing.step2_title') }}</p>
+          <p class="is-size-7 has-text-grey-light">{{ t('landing.step2_desc') }}</p>
         </div>
         <div class="column is-4">
           <span class="icon is-medium has-text-success mb-2" style="font-size: 1.8rem;"><i class="ph ph-trophy"></i></span>
-          <p class="has-text-weight-bold">3. Ranking &amp; Votação</p>
-          <p class="is-size-7 has-text-grey-light">Rodízio justo, modo dueto, pontuação lúdica e nota da plateia.</p>
+          <p class="has-text-weight-bold">{{ t('landing.step3_title') }}</p>
+          <p class="is-size-7 has-text-grey-light">{{ t('landing.step3_desc') }}</p>
         </div>
       </div>
 
       <div class="has-text-centered mb-5">
-        <p class="title is-5 mb-2">Veja como funciona em 30 segundos</p>
+        <p class="title is-5 mb-2">{{ t('landing.demo_title') }}</p>
         <div style="max-width: 280px; margin: 0 auto; border-radius: 22px; overflow: hidden; border: 3px solid #29193f; box-shadow: 0 10px 24px rgba(41,25,63,0.18); background: #140d21;">
           <video controls preload="metadata" playsinline poster="{{ url_for('static', filename='promo/poster-online.jpg') }}" style="display: block; width: 100%; aspect-ratio: 9 / 16; object-fit: cover;">
             <source src="{{ url_for('static', filename='promo/online-demo.mp4') }}" type="video/mp4">
@@ -139,15 +146,15 @@
       <hr>
       <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap" style="gap: 0.75rem;">
         <p class="is-size-7 has-text-grey-light">
-          Prefere rodar offline com acervo local no computador?
+          {{ t('landing.desktop_prompt') }}
           <a href="{{ desktop_url }}" target="_blank" rel="noopener" class="has-text-link has-text-weight-semibold">
-            Conheça o Meu Karaokê Desktop <i class="ph ph-arrow-square-out"></i>
+            {{ t('landing.desktop_link') }} <i class="ph ph-arrow-square-out"></i>
           </a>
         </p>
         <div class="is-size-7">
-          <a href="{{ url_for('public.privacy') }}" class="mr-3">Privacidade</a>
-          <a href="{{ url_for('public.terms') }}" class="mr-3">Termos</a>
-          <button type="button" class="button is-small is-ghost p-0 js-toggle-theme" title="Alternar tema">
+          <a href="{{ url_for('public.privacy') }}" class="mr-3">{{ t('common.privacy') }}</a>
+          <a href="{{ url_for('public.terms') }}" class="mr-3">{{ t('common.terms') }}</a>
+          <button type="button" class="button is-small is-ghost p-0 js-toggle-theme" title="{{ t('common.toggle_theme') }}">
             <i class="ph ph-moon-stars"></i>
           </button>
         </div>
@@ -156,6 +163,6 @@
   </div>
 </section>
 <footer class="mko-footer">
-  Meu Karaokê Online &bull; Projeto independente baseado no PiKaraoke (GPL-3.0)
+  {{ t('common.footer') }}
 </footer>
 {% endblock %}

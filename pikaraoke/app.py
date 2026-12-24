@@ -8,12 +8,23 @@ import threading
 import time
 from pathlib import Path
 
-from flask import Flask
+from flask import Flask, request
 from flask_socketio import SocketIO
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from pikaraoke.config import Config
 from pikaraoke.db import create_all_tables, init_db, session_scope
+from pikaraoke.i18n import (
+    HTML_LANG_MAP,
+    OG_LOCALE_MAP,
+    SUPPORTED_LANGS,
+    TRANSLATIONS,
+    VALID_LANG_CODES,
+    detect_language,
+    make_lang_redirect,
+    t,
+    tr,
+)
 from pikaraoke.lib.branding import APP_NAME
 from pikaraoke.routes import ALL_BLUEPRINTS
 from pikaraoke.routes.platform_admin import RingBufferHandler
@@ -154,12 +165,29 @@ def create_app(
     for bp in ALL_BLUEPRINTS:
         app.register_blueprint(bp)
 
+    @app.route("/lang/<lang>")
+    def _set_language(lang: str):
+        return make_lang_redirect(lang)
+
     @app.context_processor
     def _inject_csp_nonce():
-        return {"csp_nonce": get_csp_nonce()}
+        lang = detect_language()
+        return {
+            "csp_nonce": get_csp_nonce(),
+            "current_lang": lang,
+            "html_lang": HTML_LANG_MAP.get(lang, "pt-BR"),
+            "og_locale": OG_LOCALE_MAP.get(lang, "pt_BR"),
+            "supported_langs": SUPPORTED_LANGS,
+            "t": t,
+            "tr": tr,
+            "js_i18n": TRANSLATIONS.get(lang, TRANSLATIONS["pt"]),
+        }
 
     @app.after_request
     def _security_headers(response):
+        q_lang = (request.args.get("lang") or "").strip().lower()[:2]
+        if q_lang in VALID_LANG_CODES and request.cookies.get("mko_lang") != q_lang:
+            response.set_cookie("mko_lang", q_lang, max_age=365 * 24 * 3600, samesite="Lax")
         return apply_security_headers(response)
 
     if start_background_workers:

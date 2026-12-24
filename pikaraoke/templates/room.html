@@ -225,17 +225,22 @@
         {{ room_name }}
       </div>
       <div class="is-size-7 has-text-grey-light">
-        Sala <span class="mko-code-badge has-text-success">{{ room_code }}</span>
-        &bull; <button type="button" id="btn-edit-nick" class="button is-ghost is-small p-0 has-text-grey-light" style="height:auto; font-size:inherit;" title="Alterar seu apelido"><span id="hdr-me-name">{{ snapshot.me.nickname }}</span> <i class="ph ph-pencil-simple ml-1"></i></button>
-        &bull; <span id="hdr-participants">{{ snapshot.room.participants_count }}</span> na festa
+        {{ tr('Sala', 'Room', 'Sala') }} <span class="mko-code-badge has-text-success">{{ room_code }}</span>
+        &bull; <button type="button" id="btn-edit-nick" class="button is-ghost is-small p-0 has-text-grey-light" style="height:auto; font-size:inherit;" title="{{ tr('Alterar seu apelido', 'Change your nickname', 'Cambiar tu apodo') }}"><span id="hdr-me-name">{{ snapshot.me.nickname }}</span> <i class="ph ph-pencil-simple ml-1"></i></button>
+        &bull; <span id="hdr-participants">{{ snapshot.room.participants_count }}</span> {{ t('tv.in_party') }}
       </div>
     </div>
-    <div class="buttons are-small mb-0">
-      <button type="button" class="button is-dark" id="btn-open-share" title="Compartilhar QR Code">
+    <div class="buttons are-small mb-0 is-align-items-center">
+      <nav class="mko-lang-switcher mr-1" aria-label="{{ t('common.language') }}">
+        {% for code, short_label, full_label in supported_langs %}
+        <a href="/lang/{{ code }}" class="{% if current_lang == code %}is-active{% endif %}" title="{{ full_label }}">{{ short_label }}</a>
+        {% endfor %}
+      </nav>
+      <button type="button" class="button is-dark" id="btn-open-share" title="{{ tr('Compartilhar QR Code', 'Share QR Code', 'Compartir código QR') }}">
         <span class="icon"><i class="ph ph-qr-code"></i></span>
-        <span>QR Code</span>
+        <span>{{ t('room.share_qr') }}</span>
       </button>
-      <button type="button" class="button is-dark js-toggle-theme" title="Tema Claro/Escuro">
+      <button type="button" class="button is-dark js-toggle-theme" title="{{ t('common.toggle_theme') }}">
         <span class="icon"><i class="ph ph-moon-stars"></i></span>
       </button>
     </div>
@@ -244,7 +249,7 @@
 
 <main class="container is-max-desktop px-3 pt-4">
   <div id="ws-reconnect-banner" class="notification is-warning is-light py-2 px-3 mb-3 is-size-7" style="display: none;">
-    <i class="ph ph-wifi-slash mr-1"></i> Reconectando à festa...
+    <i class="ph ph-wifi-slash mr-1"></i> {{ tr('Reconectando à festa...', 'Reconnecting to the party...', 'Reconectando a la fiesta...') }}
   </div>
   <div id="alt-version-banner" class="notification is-info is-light py-3 px-4 mb-3" style="display: none;"></div>
   <!-- Minha Vez Banner -->
@@ -263,12 +268,12 @@
       <form id="search-form" style="position: relative;">
         <div class="field has-addons mb-2">
           <div class="control is-expanded has-icons-left">
-            <input id="search-input" class="input is-medium" type="search" placeholder="Buscar música, artista ou colar link do YouTube..." autocomplete="off">
+            <input id="search-input" class="input is-medium" type="search" placeholder="{{ tr('Buscar música, artista ou colar link do YouTube...', 'Search song, artist, or paste a YouTube link...', 'Buscar canción, artista o pegar enlace de YouTube...') }}" autocomplete="off">
             <span class="icon is-left"><i class="ph ph-magnifying-glass"></i></span>
           </div>
           <div class="control">
             <button id="btn-search-submit" type="submit" class="button is-primary is-medium has-text-weight-bold">
-              Buscar
+              {{ t('room.tab_search') }}
             </button>
           </div>
         </div>
@@ -482,25 +487,25 @@
 </div>
 
 <!-- Fixed Bottom Navigation -->
-<nav class="mko-bottom-nav" aria-label="Navegação principal">
+<nav class="mko-bottom-nav" aria-label="{{ tr('Navegação principal', 'Main navigation', 'Navegación principal') }}">
   <button type="button" class="mko-nav-btn is-active" data-tab="search">
-    <i class="ph ph-magnifying-glass"></i><span>Buscar</span>
+    <i class="ph ph-magnifying-glass"></i><span>{{ t('room.tab_search') }}</span>
   </button>
   <button type="button" class="mko-nav-btn" data-tab="queue">
-    <i class="ph ph-queue"></i><span>Fila</span>
+    <i class="ph ph-queue"></i><span>{{ t('room.tab_queue') }}</span>
     <span id="nav-queue-badge" class="mko-nav-badge" style="display:none;">0</span>
   </button>
   <button type="button" class="mko-nav-btn" data-tab="stage">
-    <i class="ph ph-microphone-stage"></i><span>Palco</span>
+    <i class="ph ph-microphone-stage"></i><span>{{ tr('Palco', 'Stage', 'Escenario') }}</span>
   </button>
   <button type="button" class="mko-nav-btn" data-tab="ranking">
-    <i class="ph ph-trophy"></i><span>Ranking</span>
+    <i class="ph ph-trophy"></i><span>{{ t('room.tab_ranking') }}</span>
   </button>
   <button type="button" class="mko-nav-btn" data-tab="favorites">
-    <i class="ph ph-star"></i><span>Favoritas</span>
+    <i class="ph ph-star"></i><span>{{ tr('Favoritas', 'Favorites', 'Favoritas') }}</span>
   </button>
   <button type="button" class="mko-nav-btn is-host-tab" data-tab="host">
-    <i class="ph ph-crown"></i><span>Anfitrião</span>
+    <i class="ph ph-crown"></i><span>{{ tr('Anfitrião', 'Host', 'Anfitrión') }}</span>
   </button>
 </nav>
 

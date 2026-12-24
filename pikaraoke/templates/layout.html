@@ -1,19 +1,19 @@
 <!DOCTYPE html>
-<html lang="pt-BR" translate="no" class="notranslate" data-theme="light">
+<html lang="{{ html_lang }}" translate="no" class="notranslate" data-theme="light">
 <head>
   <meta charset="utf-8">
   <title>{% block title %}{{ site_title }}{% endblock %}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="google" content="notranslate">
   <meta name="theme-color" content="#fffaf5" id="meta-theme-color">
-  <meta name="description" content="{% block meta_description %}Karaokê 100% online, gratuito e sem cadastro. Abra o telão na Smart TV ou PC, compartilhe o QR Code e deixe todo mundo escolher músicas pelo celular.{% endblock %}">
+  <meta name="description" content="{% block meta_description %}{{ t('meta.description') }}{% endblock %}">
   {% block og_tags %}
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Meu Karaokê Online">
-  <meta property="og:locale" content="pt_BR">
+  <meta property="og:locale" content="{{ og_locale }}">
   <meta property="og:url" content="https://online.meukaraoke.app.br/">
-  <meta property="og:title" content="Meu Karaokê Online — Karaokê grátis na TV e celular">
-  <meta property="og:description" content="100% online, gratuito e sem cadastro! Crie sua festa em segundos, abra o telão na Smart TV e deixe todos escolherem músicas pelo QR Code no celular.">
+  <meta property="og:title" content="{{ t('meta.og_title') }}">
+  <meta property="og:description" content="{{ t('meta.og_desc') }}">
   <meta property="og:image" content="https://online.meukaraoke.app.br/static/images/bg_palco_lilas.jpg">
   <meta property="og:image:type" content="image/jpeg">
   <meta property="og:image:alt" content="Meu Karaokê Online — Sua festa de karaokê em qualquer tela">
@@ -88,6 +88,31 @@
       font-size: 0.85rem;
       opacity: 0.78;
     }
+    .mko-lang-switcher {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.2rem;
+      border-radius: 999px;
+      border: 1px solid var(--mko-border, rgba(128, 128, 128, 0.28));
+      background: var(--mko-surface-alt, rgba(128, 128, 128, 0.1));
+    }
+    .mko-lang-switcher a {
+      padding: 0.18rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-decoration: none;
+      color: inherit;
+      opacity: 0.75;
+      transition: background 0.15s ease, opacity 0.15s ease;
+    }
+    .mko-lang-switcher a:hover { opacity: 1; }
+    .mko-lang-switcher a.is-active {
+      background: var(--mko-violet-dark, #6828ab);
+      color: #ffffff !important;
+      opacity: 1;
+    }
   </style>
   {% block head %}{% endblock %}
 </head>
@@ -97,6 +122,11 @@
     {% block content %}{% endblock %}
   </div>
   <script nonce="{{ csp_nonce }}">
+    window.MKO_LANG = {{ current_lang | tojson }};
+    window.MKO_I18N = {{ js_i18n | tojson }};
+    window.mkoT = function (key, fallback) {
+      return (window.MKO_I18N && window.MKO_I18N[key]) || fallback || key;
+    };
     window.mkoEscape = function (text) {
       if (text == null) return "";
       return String(text).replace(/[&<>"']/g, function (c) {

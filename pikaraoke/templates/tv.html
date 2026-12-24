@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" translate="no" class="notranslate" data-theme="dark">
+<html lang="{{ html_lang }}" translate="no" class="notranslate" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <title>TV — {{ room_name }} ({{ room_code }}) | {{ site_title }}</title>
@@ -505,11 +505,11 @@
     </div>
     <div id="tv-room-title" class="stroke">{{ room_name }}</div>
     <p class="is-size-5 stroke mt-2" style="opacity: 0.9;">
-      Escaneie o QR Code ou acesse <strong>{{ join_url }}</strong> para escolher músicas!
+      {{ t('tv.scan_prompt', url=join_url) | safe }}
     </p>
     <span id="tv-participants-pill" class="tag is-dark is-medium mt-3" style="background: rgba(9,14,26,0.75); border: 1px solid rgba(255,255,255,0.16);">
       <i class="ph ph-users mr-1 has-text-success"></i>
-      <span id="tv-participants-count">{{ snapshot.room.participants_count }}</span>&nbsp;na festa
+      <span id="tv-participants-count">{{ snapshot.room.participants_count }}</span>&nbsp;{{ t('tv.in_party') }}
     </span>
     <div id="tv-podium"></div>
     {% if adsense_tv_idle_slot %}
@@ -529,16 +529,16 @@
 
   <div id="top-overlay">
     <div id="tv-controls-bar">
-      <button id="btn-fullscreen" class="button is-small is-dark" title="Tela cheia">
+      <button id="btn-fullscreen" class="button is-small is-dark" title="{{ tr('Tela cheia', 'Fullscreen', 'Pantalla completa') }}">
         <span class="icon"><i class="ph ph-arrows-out"></i></span>
-        <span>Tela cheia</span>
+        <span>{{ tr('Tela cheia', 'Fullscreen', 'Pantalla completa') }}</span>
       </button>
       <span id="tv-clock" class="tag is-dark is-medium stroke" style="display:none;"></span>
-      <span id="tv-role-badge" class="tag is-success is-light is-small" style="display:none;">TV Principal</span>
-      <span id="tv-reconnect-badge" class="tag is-warning is-small" style="display:none;">Reconectando...</span>
+      <span id="tv-role-badge" class="tag is-success is-light is-small" style="display:none;">{{ tr('TV Principal', 'Main TV', 'TV Principal') }}</span>
+      <span id="tv-reconnect-badge" class="tag is-warning is-small" style="display:none;">{{ tr('Reconectando...', 'Reconnecting...', 'Reconectando...') }}</span>
       <button id="btn-unblock-audio" class="button is-small is-warning has-text-weight-bold" style="display:none;">
         <span class="icon"><i class="ph ph-speaker-high"></i></span>
-        <span>Clique / OK para destravar áudio</span>
+        <span>{{ tr('Clique / OK para destravar áudio', 'Click / OK to unlock audio', 'Haz clic / OK para activar audio') }}</span>
       </button>
     </div>
 
@@ -556,14 +556,14 @@
     <div id="qr-box">
       <img id="tv-qr-img" src="{{ url_for('public.room_qrcode', code=room_code) }}" alt="QR Code da festa">
       <div id="tv-url-block">
-        <div class="is-size-7 has-text-warning has-text-weight-bold">📱 ESCANEIE PARA CANTAR</div>
+        <div class="is-size-7 has-text-warning has-text-weight-bold">📱 {{ tr('ESCANEIE PARA CANTAR', 'SCAN TO SING', 'ESCANEA PARA CANTAR') }}</div>
         <div class="room-code-big">{{ room_code }}</div>
         <div class="is-size-7 has-text-white" style="opacity: 0.85;">{{ join_url }}</div>
       </div>
     </div>
 
     <div id="up-next-box" class="stroke">
-      <div class="is-size-7 has-text-grey-light">PRÓXIMA MÚSICA</div>
+      <div class="is-size-7 has-text-grey-light">{{ tr('PRÓXIMA MÚSICA', 'UP NEXT', 'PRÓXIMA CANCIÓN') }}</div>
       <div id="up-next-song" class="has-text-warning has-text-weight-bold is-size-5"></div>
       <div class="has-text-success is-size-6">
         <i class="ph ph-microphone-stage mr-1"></i>
@@ -573,10 +573,10 @@
   </div>
 
   <div id="stage-call-banner" aria-live="polite">
-    <div class="stage-call-kicker">🎤 PRÓXIMO NO PALCO</div>
+    <div class="stage-call-kicker">🎤 {{ tr('PRÓXIMO NO PALCO', 'UP ON STAGE NEXT', 'PRÓXIMO EN EL ESCENARIO') }}</div>
     <div class="stage-call-singer" id="stage-call-singer"></div>
     <div class="stage-call-song" id="stage-call-song"></div>
-    <div class="is-size-5 mt-3 has-text-grey-light">Prepare o microfone!</div>
+    <div class="is-size-5 mt-3 has-text-grey-light">{{ tr('Prepare o microfone!', 'Grab the mic!', '¡Prepara el micrófono!') }}</div>
   </div>
 
   <div id="tv-reactions-layer" aria-hidden="true"></div>
