@@ -52,9 +52,9 @@
 
         <h2>5. Armazenamento local no navegador</h2>
         <p>
-          Para proporcionar uma experiência personalizada, o sistema poderá armazenar preferências, apelidos, avatares, cores e informações musicais localmente no navegador do usuário,
-          utilizando tecnologias como <strong>IndexedDB</strong> e <strong>LocalStorage</strong>.
-          Essas informações poderão ser removidas pelo próprio usuário em
+          Para melhorar a experiência de uso, o sistema utiliza apenas o <strong>LocalStorage</strong> do navegador para salvar preferências simples
+          (como tema claro/escuro e ativação dos avisos de vez).
+          Essas informações podem ser removidas pelo próprio usuário em
           <a href="{{ url_for('public.privacy_data') }}">Gerenciar Meus Dados</a> ou pela limpeza dos dados do navegador.
         </p>
 
@@ -79,7 +79,7 @@
             <tr><td>Validade do link da retrospectiva</td><td><strong>{{ retro_ttl_hours }} hora(s)</strong> (padrão)</td></tr>
             <tr><td>Retenção geral de registros técnicos / estatísticas</td><td><strong>{{ data_retention_days }} dia(s)</strong> (configurável)</td></tr>
             <tr><td>Atualização de metadados públicos do YouTube</td><td>Até <strong>{{ catalog_max_age_days }} dia(s)</strong></td></tr>
-            <tr><td>Perfil local (IndexedDB / LocalStorage)</td><td>Até remoção pelo usuário ou limpeza do navegador</td></tr>
+            <tr><td>Preferências locais (LocalStorage)</td><td>Até remoção pelo usuário ou limpeza do navegador</td></tr>
           </tbody>
         </table>
 
@@ -107,7 +107,8 @@
 
         <h2>10. Histórico de versões</h2>
         <ul>
-          <li><strong>v2.0 (23/12/2026):</strong> inclusão de canal LGPD, direitos do titular, retrospectiva (com ocultação de apelidos por padrão), feedback opcional, perfil local (IndexedDB/LocalStorage), estatísticas agregadas, avaliações de versões e prazos dinâmicos do servidor.</li>
+          <li><strong>v2.1 (23/12/2026):</strong> remoção do perfil local em IndexedDB e da exportação JSON; a página passa a refletir apenas o uso de LocalStorage para preferências simples.</li>
+          <li><strong>v2.0 (23/12/2026):</strong> inclusão de canal LGPD, direitos do titular, retrospectiva (com ocultação de apelidos por padrão), feedback opcional, estatísticas agregadas, avaliações de versões e prazos dinâmicos do servidor.</li>
           <li><strong>v1.0:</strong> versão inicial cobrindo sessões anônimas, isolamento entre salas e integração básica com YouTube.</li>
         </ul>
       </div>

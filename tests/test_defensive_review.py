@@ -269,10 +269,10 @@ def test_privacy_policy_v2_and_lgpd_data_page(client):
     assert r_priv.status_code == 200
     html = r_priv.get_data(as_text=True)
     assert "alemaia@alemaia.com.br" in html
-    assert "Versão 2.0" in html
+    assert "Versão 2.1" in html
     assert "48 hora(s)" in html
     assert "90 dia(s)" in html
-    assert "IndexedDB" in html
+    assert "LocalStorage" in html
 
     r_data = client.get("/privacidade/dados")
     assert r_data.status_code == 200

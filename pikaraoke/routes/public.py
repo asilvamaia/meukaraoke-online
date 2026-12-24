@@ -204,7 +204,7 @@ def privacy():
         "privacy.html",
         site_title=APP_NAME,
         privacy_contact="alemaia@alemaia.com.br",
-        policy_version="2.0",
+        policy_version="2.1",
         last_updated="23/12/2026",
         room_idle_hours=max(1, cfg.room_idle_timeout // 3600),
         room_retention_hours=max(1, cfg.room_retention_seconds // 3600),
