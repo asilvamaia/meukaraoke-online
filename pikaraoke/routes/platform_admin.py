@@ -640,6 +640,63 @@ def catalog_export():
     return resp
 
 
+@bp.route("/catalogo/autocomplete", methods=["GET"])
+def catalog_autocomplete():
+    """Strict local-only autocomplete for the admin catalog browser (0 YouTube API cost)."""
+    if not _is_platform_admin():
+        return jsonify({"ok": False, "suggestions": []}), 401
+
+    q = str(request.args.get("q", "")).strip()[:80]
+    norm_q = normalize_search_text(q)
+    if not norm_q or len(norm_q) < 3:
+        return jsonify({"ok": True, "suggestions": []})
+
+    tokens = [t for t in norm_q.split() if len(t) >= 2]
+    if not tokens:
+        return jsonify({"ok": True, "suggestions": []})
+
+    with session_scope() as db:
+        stmt = select(Song)
+        for tok in tokens[:4]:
+            like_tok = f"%{tok}%"
+            stmt = stmt.where(
+                Song.normalized_title.ilike(like_tok)
+                | Song.normalized_artist.ilike(like_tok)
+            )
+        rows = db.execute(stmt.limit(50)).scalars().all()
+
+        def _rank(s: Song) -> tuple[int, int, str]:
+            nt = s.normalized_title or ""
+            na = s.normalized_artist or ""
+            if nt.startswith(norm_q):
+                tier = 0
+            elif norm_q in nt:
+                tier = 1
+            elif na.startswith(norm_q):
+                tier = 2
+            else:
+                tier = 3
+            return (tier, -(s.play_count or 0), nt)
+
+        rows = sorted(rows, key=_rank)
+        seen: set[str] = set()
+        suggestions = []
+        for s in rows:
+            key = f"{s.normalized_title}|{s.normalized_artist}"
+            if key in seen:
+                continue
+            seen.add(key)
+            suggestions.append(
+                {
+                    "title": s.title or "",
+                    "artist": s.artist or "",
+                }
+            )
+            if len(suggestions) >= 8:
+                break
+        return jsonify({"ok": True, "suggestions": suggestions})
+
+
 @bp.route("/catalogo", methods=["GET"])
 def catalog_list():
     """Paginated visual browser of the global catalog for platform admins."""

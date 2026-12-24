@@ -92,7 +92,68 @@
   /* LIGHT MODE */
   html[data-theme="light"] .pc-page { color: #29193f; }
   html[data-theme="light"] .pc-page .title,
-  html[data-theme="light"] .pc-page .pc-title { color: #29193f; }
+  html[data-theme="light"] .pc-page .pc-title,
+  html[data-theme="light"] .pc-page strong { color: #29193f !important; }
+  html[data-theme="dark"] .pc-page strong { color: #f4ecff !important; }
+  .pc-ac-dropdown {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 90;
+    background: #ffffff;
+    border: 1.5px solid #cab3e8;
+    border-radius: 14px;
+    box-shadow: 0 12px 28px rgba(41, 25, 63, 0.18);
+    overflow: hidden;
+    max-height: 320px;
+    overflow-y: auto;
+  }
+  html[data-theme="dark"] .pc-ac-dropdown {
+    background: #211435;
+    border-color: #5c3d8a;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  }
+  .pc-ac-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    width: 100%;
+    text-align: left;
+    padding: 0.65rem 0.95rem;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid rgba(104, 40, 171, 0.1);
+    color: #29193f;
+    cursor: pointer;
+    gap: 0.1rem;
+    line-height: 1.25;
+  }
+  .pc-ac-item-title {
+    font-weight: 700;
+    font-size: 0.92rem;
+    width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pc-ac-item-artist {
+    font-size: 0.79rem;
+    opacity: 0.72;
+    width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  html[data-theme="dark"] .pc-ac-item {
+    color: #f4ecff;
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+  }
+  .pc-ac-item:hover,
+  .pc-ac-item:active {
+    background: rgba(104, 40, 171, 0.1);
+  }
+  .pc-ac-item:last-child { border-bottom: 0; }
   html[data-theme="light"] .pc-page .pc-artist,
   html[data-theme="light"] .pc-page .pc-muted { color: #5d4a73; }
   html[data-theme="light"] .pc-page .box {
@@ -232,11 +293,11 @@
 
     <!-- Busca & Filtros -->
     <div class="box p-4 mb-4">
-      <form method="get" action="{{ url_for('platform_admin.catalog_list') }}" class="mb-3">
+      <form id="pc-search-form" method="get" action="{{ url_for('platform_admin.catalog_list') }}" class="mb-3" style="position: relative;">
         <input type="hidden" name="status" value="{{ status }}">
-        <div class="field has-addons">
+        <div class="field has-addons mb-0">
           <div class="control is-expanded">
-            <input class="input" type="text" name="q" value="{{ q }}" placeholder="Buscar por música, artista ou ID do YouTube...">
+            <input id="pc-search-input" class="input" type="text" name="q" value="{{ q }}" placeholder="Buscar por música, artista ou ID do YouTube..." autocomplete="off">
           </div>
           <div class="control">
             <button type="submit" class="button is-primary has-text-weight-bold">
@@ -249,6 +310,7 @@
           </div>
           {% endif %}
         </div>
+        <div id="pc-search-autocomplete" class="pc-ac-dropdown" hidden></div>
       </form>
 
       <div class="is-flex is-flex-wrap-wrap" style="gap: 0.45rem;">
@@ -550,6 +612,68 @@
         form.getAttribute("data-confirm") || "Confirmar ação?";
       document.getElementById("confirm-modal").classList.add("is-active");
     });
+
+    // Strict local-only autocomplete (0 YouTube API cost, min 3 chars)
+    var acForm = document.getElementById("pc-search-form");
+    var acInput = document.getElementById("pc-search-input");
+    var acBox = document.getElementById("pc-search-autocomplete");
+    var acTimer = null;
+    if (acForm && acInput && acBox) {
+      function hideAc() {
+        acBox.hidden = true;
+        acBox.innerHTML = "";
+      }
+      acInput.addEventListener("input", function () {
+        clearTimeout(acTimer);
+        var val = (acInput.value || "").trim();
+        if (val.length < 3) {
+          hideAc();
+          return;
+        }
+        acTimer = setTimeout(function () {
+          fetch("/plataforma/catalogo/autocomplete?q=" + encodeURIComponent(val))
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+              var items = (data && data.suggestions) || [];
+              if (!items.length || (acInput.value || "").trim().length < 3) {
+                hideAc();
+                return;
+              }
+              acBox.innerHTML = "";
+              items.forEach(function (it) {
+                var btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "pc-ac-item";
+                var t = document.createElement("span");
+                t.className = "pc-ac-item-title";
+                t.textContent = it.title || "";
+                btn.appendChild(t);
+                if (it.artist) {
+                  var a = document.createElement("span");
+                  a.className = "pc-ac-item-artist";
+                  a.textContent = it.artist;
+                  btn.appendChild(a);
+                }
+                btn.addEventListener("click", function () {
+                  acInput.value = it.title || "";
+                  hideAc();
+                  acForm.submit();
+                });
+                acBox.appendChild(btn);
+              });
+              acBox.hidden = false;
+            })
+            .catch(hideAc);
+        }, 240);
+      });
+      acInput.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") hideAc();
+      });
+      acForm.addEventListener("submit", hideAc);
+      document.addEventListener("click", function (e) {
+        if (!e.target.closest("#pc-search-form")) hideAc();
+      });
+    }
   })();
 </script>
 {% endblock %}
