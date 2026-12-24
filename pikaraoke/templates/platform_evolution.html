@@ -2,17 +2,126 @@
 {% block title %}Inteligência Administrativa — {{ site_title }}{% endblock %}
 {% block head %}
 <style>
-  .pi-card { border-radius: 14px; padding: 1rem; margin-bottom: 1rem; }
+  .pi-card { border-radius: 14px; padding: 1.1rem; margin-bottom: 1rem; }
   .pi-kpi { border-radius: 12px; padding: 0.75rem; text-align: center; }
+  .pi-table {
+    border-collapse: separate;
+    border-spacing: 0;
+    border-radius: 10px;
+    overflow: hidden;
+    background: transparent;
+  }
+  .pi-table thead th,
+  .pi-table tbody td {
+    vertical-align: middle !important;
+    padding: 0.65rem 0.75rem !important;
+  }
+  .pi-num {
+    text-align: center !important;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .pi-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.4rem;
+    white-space: nowrap;
+  }
+  .pi-col-actions {
+    text-align: right !important;
+    white-space: nowrap;
+    width: 1%;
+  }
   html[data-theme="light"] .pi-page { color: #29193f; }
-  html[data-theme="light"] .pi-page .title { color: #29193f; }
-  html[data-theme="light"] .pi-page .pi-muted { color: #5d4a73; }
-  html[data-theme="light"] .pi-card { background: #fff; border: 1.5px solid #e5d8f6; }
+  html[data-theme="light"] .pi-page .title,
+  html[data-theme="light"] .pi-page strong { color: #29193f !important; }
+  html[data-theme="light"] .pi-page .pi-muted { color: #5d4a73 !important; }
+  html[data-theme="light"] .pi-card { background: #ffffff; border: 1.5px solid #e5d8f6; box-shadow: 0 4px 16px rgba(41, 25, 63, 0.05); }
   html[data-theme="light"] .pi-kpi { background: #f6f0ff; border: 1px solid #dfd0f5; }
+  html[data-theme="light"] .pi-table {
+    background: #ffffff !important;
+    color: #29193f !important;
+    border: 1px solid #e5d8f6;
+  }
+  html[data-theme="light"] .pi-table thead tr {
+    background: #f3ecfc !important;
+  }
+  html[data-theme="light"] .pi-table thead th {
+    color: #3c2163 !important;
+    border-bottom: 1.5px solid #dac8f2 !important;
+    font-weight: 800;
+  }
+  html[data-theme="light"] .pi-table tbody td {
+    color: #29193f !important;
+    border-bottom: 1px solid #eee5fa !important;
+    background: transparent !important;
+  }
+  html[data-theme="light"] .pi-table tbody tr:nth-child(even) td {
+    background: #faf7ff !important;
+  }
+  html[data-theme="light"] .pi-table tbody tr:hover td {
+    background: #f2eafd !important;
+  }
+  html[data-theme="light"] .pi-table .tag:not(.is-success):not(.is-warning):not(.is-danger):not(.is-info) {
+    background: #ede4fa !important;
+    color: #3c2163 !important;
+    font-weight: 700;
+  }
+  html[data-theme="light"] .pi-table .tag.is-warning.is-light {
+    background: #fff3d1 !important;
+    color: #7a4b00 !important;
+    font-weight: 700;
+  }
+  html[data-theme="light"] .pi-table .tag.is-success.is-light {
+    background: #e1f5eb !important;
+    color: #0a6e43 !important;
+    font-weight: 700;
+  }
+  html[data-theme="light"] .pi-table .tag.is-danger.is-light {
+    background: #fde6ea !important;
+    color: #9e1232 !important;
+    font-weight: 700;
+  }
+  html[data-theme="light"] .pi-table .button.is-light:not(.is-success):not(.is-warning):not(.is-danger):not(.is-info) {
+    background: #f1eafb !important;
+    color: #3c2163 !important;
+    border: 1px solid #d7c3f0;
+  }
+  html[data-theme="light"] .pi-table .button.is-success.is-light {
+    background: #e6f6ee !important;
+    color: #0a6e43 !important;
+    border: 1px solid #b5e3cb;
+    font-weight: 700;
+  }
   html[data-theme="dark"] .pi-page { color: #f4ecff; }
+  html[data-theme="dark"] .pi-page .title,
+  html[data-theme="dark"] .pi-page strong { color: #f4ecff; }
   html[data-theme="dark"] .pi-page .pi-muted { color: #ccb9e6; }
   html[data-theme="dark"] .pi-card { background: #1f1333; border: 1.5px solid #3c275d; }
   html[data-theme="dark"] .pi-kpi { background: #291a42; border: 1px solid #442d69; }
+  html[data-theme="dark"] .pi-table {
+    background: #24163b !important;
+    color: #f4ecff !important;
+    border: 1px solid #442d69;
+  }
+  html[data-theme="dark"] .pi-table thead tr { background: #2f1d4d !important; }
+  html[data-theme="dark"] .pi-table thead th {
+    color: #e6d7fa !important;
+    border-bottom: 1.5px solid #4c3275 !important;
+    font-weight: 800;
+  }
+  html[data-theme="dark"] .pi-table tbody td {
+    color: #f4ecff !important;
+    border-bottom: 1px solid #372357 !important;
+    background: transparent !important;
+  }
+  html[data-theme="dark"] .pi-table tbody tr:nth-child(even) td {
+    background: #291944 !important;
+  }
+  html[data-theme="dark"] .pi-table tbody tr:hover td {
+    background: #332054 !important;
+  }
 </style>
 {% endblock %}
 {% block content %}
@@ -70,27 +179,42 @@
         <p class="is-size-7 pi-muted">Nenhuma demanda reprimida em aberto.</p>
       {% else %}
       <div class="table-container">
-        <table class="table is-fullwidth is-narrow is-striped is-size-7">
-          <thead><tr><th>Termo</th><th>Pedidos</th><th>Festas Distintas</th><th>Prioridade</th><th>Status</th><th>Ações</th></tr></thead>
+        <table class="table is-fullwidth is-size-7 pi-table">
+          <thead>
+            <tr>
+              <th>Termo</th>
+              <th class="pi-num">Pedidos</th>
+              <th class="pi-num">Festas Distintas</th>
+              <th class="pi-num">Prioridade</th>
+              <th class="pi-num">Status</th>
+              <th class="pi-col-actions">Ações</th>
+            </tr>
+          </thead>
           <tbody>
             {% for dm in demands %}
             <tr>
               <td><strong>{{ dm.display_query }}</strong></td>
-              <td>{{ dm.request_count }}</td>
-              <td>{{ dm.distinct_rooms_count }}</td>
-              <td>{{ dm.priority_score }}</td>
-              <td><span class="tag is-small">{{ dm.status }}</span></td>
-              <td>
-                <form method="post" action="{{ url_for('platform_admin.update_demand_status', demand_id=dm.id) }}" style="display:inline;">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                  <input type="hidden" name="status" value="resolved">
-                  <button type="submit" class="button is-small is-success is-light">Resolvida</button>
-                </form>
-                <form method="post" action="{{ url_for('platform_admin.update_demand_status', demand_id=dm.id) }}" style="display:inline;">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                  <input type="hidden" name="status" value="ignored">
-                  <button type="submit" class="button is-small is-light">Ignorar</button>
-                </form>
+              <td class="pi-num">{{ dm.request_count }}</td>
+              <td class="pi-num">{{ dm.distinct_rooms_count }}</td>
+              <td class="pi-num">{{ '%.1f'|format(dm.priority_score) }}</td>
+              <td class="pi-num">
+                <span class="tag is-small {% if dm.status == 'open' %}is-warning is-light{% elif dm.status == 'resolved' %}is-success is-light{% else %}is-light{% endif %}">
+                  {{ 'Aberta' if dm.status == 'open' else ('Resolvida' if dm.status == 'resolved' else ('Ignorada' if dm.status == 'ignored' else dm.status)) }}
+                </span>
+              </td>
+              <td class="pi-col-actions">
+                <div class="pi-actions">
+                  <form method="post" action="{{ url_for('platform_admin.update_demand_status', demand_id=dm.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="status" value="resolved">
+                    <button type="submit" class="button is-small is-success is-light">Resolvida</button>
+                  </form>
+                  <form method="post" action="{{ url_for('platform_admin.update_demand_status', demand_id=dm.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="status" value="ignored">
+                    <button type="submit" class="button is-small is-light">Ignorar</button>
+                  </form>
+                </div>
               </td>
             </tr>
             {% endfor %}
@@ -107,22 +231,24 @@
         <p class="is-size-7 pi-muted">Ainda não há avaliações de versões registradas.</p>
       {% else %}
       <div class="table-container">
-        <table class="table is-fullwidth is-narrow is-striped is-size-7">
-          <thead><tr><th>Vídeo / Música</th><th>Índice</th><th>Classificação</th><th>Sucesso / Erros</th><th>Ações</th></tr></thead>
+        <table class="table is-fullwidth is-size-7 pi-table">
+          <thead><tr><th>Vídeo / Música</th><th class="pi-num">Índice</th><th>Classificação</th><th class="pi-num">Sucesso / Erros</th><th class="pi-col-actions">Ações</th></tr></thead>
           <tbody>
             {% for v in quality_versions %}
             <tr>
               <td><strong>{{ v.youtube_title }}</strong></td>
-              <td>{{ v.quality_score if v.quality_score is not none else '—' }}</td>
+              <td class="pi-num">{{ v.quality_score if v.quality_score is not none else '—' }}</td>
               <td>{{ v.quality_label }}</td>
-              <td>{{ v.success_play_count }} / {{ v.playback_error_count }}</td>
-              <td>
-                <form method="post" action="{{ url_for('platform_admin.toggle_preferred_version', version_id=v.id) }}" style="display:inline;">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                  <button type="submit" class="button is-small {% if v.is_preferred %}is-warning{% else %}is-light{% endif %}">
-                    {{ 'Preferencial ★' if v.is_preferred else 'Fixar' }}
-                  </button>
-                </form>
+              <td class="pi-num">{{ v.success_play_count }} / {{ v.playback_error_count }}</td>
+              <td class="pi-col-actions">
+                <div class="pi-actions">
+                  <form method="post" action="{{ url_for('platform_admin.toggle_preferred_version', version_id=v.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="button is-small {% if v.is_preferred %}is-warning{% else %}is-light{% endif %}">
+                      {{ 'Preferencial ★' if v.is_preferred else 'Fixar' }}
+                    </button>
+                  </form>
+                </div>
               </td>
             </tr>
             {% endfor %}
@@ -139,21 +265,23 @@
         <p class="is-size-7 pi-muted">Nenhum feedback recebido ainda.</p>
       {% else %}
       <div class="table-container">
-        <table class="table is-fullwidth is-narrow is-striped is-size-7">
-          <thead><tr><th>Categoria</th><th>Mensagem</th><th>Dispositivo</th><th>Status</th><th>Ação</th></tr></thead>
+        <table class="table is-fullwidth is-size-7 pi-table">
+          <thead><tr><th>Categoria</th><th>Mensagem</th><th>Dispositivo</th><th class="pi-num">Status</th><th class="pi-col-actions">Ação</th></tr></thead>
           <tbody>
             {% for fb in feedbacks %}
             <tr>
               <td><span class="tag is-small">{{ fb.category }}</span></td>
               <td style="max-width:340px;">{{ fb.message }}{% if fb.contact %}<br><span class="pi-muted">Contato: {{ fb.contact }}</span>{% endif %}</td>
               <td>{{ fb.device_hint }}</td>
-              <td><span class="tag is-small">{{ fb.status }}</span></td>
-              <td>
-                <form method="post" action="{{ url_for('platform_admin.update_feedback_status', feedback_id=fb.id) }}" style="display:inline;">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                  <input type="hidden" name="status" value="resolved">
-                  <button type="submit" class="button is-small is-success is-light">Resolver</button>
-                </form>
+              <td class="pi-num"><span class="tag is-small">{{ fb.status }}</span></td>
+              <td class="pi-col-actions">
+                <div class="pi-actions">
+                  <form method="post" action="{{ url_for('platform_admin.update_feedback_status', feedback_id=fb.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="status" value="resolved">
+                    <button type="submit" class="button is-small is-success is-light">Resolver</button>
+                  </form>
+                </div>
               </td>
             </tr>
             {% endfor %}
