@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://asilvamaia.github.io/meukaraoke-online/sitemap.xml

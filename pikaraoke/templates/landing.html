@@ -61,6 +61,14 @@
                 <span class="icon"><i class="ph ph-plus-circle"></i></span>
                 <span>Criar festa agora</span>
               </a>
+              <form method="post" action="{{ url_for('public.create_party') }}" class="mt-3">
+                <input type="hidden" name="room_name" value="Festa Teste">
+                <input type="hidden" name="host_nickname" value="Anfitrião">
+                <button type="submit" class="button is-link is-light is-fullwidth has-text-weight-semibold">
+                  <span class="icon"><i class="ph ph-lightning"></i></span>
+                  <span>Testar agora em 1 clique</span>
+                </button>
+              </form>
             </div>
           </div>
         </div>

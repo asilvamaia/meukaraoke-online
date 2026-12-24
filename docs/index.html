@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fffaf5">
+  <title>Meu Karaokê — Free Open-Source Karaoke for Smart TV, Browser &amp; Desktop</title>
+  <meta name="description" content="Turn any TV into a karaoke party. Use 100% online in your browser with zero install, or download free for Windows, macOS &amp; Linux. Guests pick songs via QR Code.">
+  <meta name="keywords" content="karaoke, free karaoke, open source karaoke, smart tv karaoke, youtube karaoke, online karaoke, pikaraoke, karafun alternative, singa alternative, party game">
+  <link rel="canonical" href="https://asilvamaia.github.io/meukaraoke-online/">
+  <link rel="icon" type="image/png" href="assets/icon.png">
+
+  <!-- Open Graph / Social Preview -->
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://asilvamaia.github.io/meukaraoke-online/">
+  <meta property="og:title" content="Meu Karaokê — Free Open-Source Karaoke (Online &amp; Desktop)">
+  <meta property="og:description" content="Turn your Smart TV into a karaoke party. Use 100% online in the browser or download free for Windows, macOS &amp; Linux. Guests queue songs via QR Code.">
+  <meta property="og:image" content="https://asilvamaia.github.io/meukaraoke-online/assets/karaoke-party.webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Meu Karaokê — Free Open-Source Karaoke for Smart TV &amp; Desktop">
+  <meta name="twitter:description" content="Zero-install web karaoke + offline desktop app (Windows, macOS, Linux). QR Code phone remote, fair singer rotation &amp; live reactions. GPL-3.0.">
+  <meta name="twitter:image" content="https://asilvamaia.github.io/meukaraoke-online/assets/karaoke-party.webp">
+
+  <!-- Structured Data for Search Engines & Directories -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Meu Karaokê",
+    "applicationCategory": "MultimediaApplication",
+    "operatingSystem": "Web, Smart TV, Windows, macOS, Linux, Android, iOS",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    },
+    "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+    "url": "https://meukaraoke.app.br",
+    "downloadUrl": "https://github.com/asilvamaia/meu-karaoke/releases/latest",
+    "softwareVersion": "1.0.1",
+    "description": "Free open-source karaoke system for Smart TVs, web browsers, and desktop (Windows, macOS, Linux) with QR Code phone remote and YouTube search."
+  }
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=DM+Sans:wght@400..700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#content" data-i18n="skip">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top" aria-label="Meu Karaokê">
+        <img src="assets/icon.png" width="36" height="36" alt="">
+        <span>Meu <strong>Karaokê</strong></span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary navigation">
+        <a href="#modes" data-i18n="nav_modes">Modes</a>
+        <a href="#videos" data-i18n="nav_videos">Demo</a>
+        <a href="#simulator" data-i18n="nav_preview">Simulator</a>
+        <a href="#features" data-i18n="nav_features">Features</a>
+        <a href="#download" data-i18n="nav_downloads">Download</a>
+        <a href="#faq" data-i18n="nav_faq">FAQ</a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn is-active" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-lang="pt" aria-pressed="false">PT</button>
+        </div>
+        <button type="button" class="icon-btn" id="themeToggleBtn" aria-label="Toggle color theme" title="Light / Dark">🌙</button>
+        <a class="button button-small header-cta" href="https://online.meukaraoke.app.br" target="_blank" rel="noopener">
+          <span data-i18n="cta_online_short">Launch Online</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="content">
+    <!-- Hero -->
+    <section class="hero wrap" id="top" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="kicker"><span aria-hidden="true">✦</span> <span data-i18n="hero_kicker">Open-Source Karaoke · Online &amp; Desktop</span></p>
+        <h1 id="hero-title">
+          <span data-i18n="hero_h1_pre">Your living room,</span><br>
+          <em data-i18n="hero_h1_em">your stage!</em>
+        </h1>
+        <p class="intro" data-i18n-html="hero_intro">
+          Turn any Smart TV or computer into a full karaoke system. Run <strong>100% online in your browser</strong> with zero installation, or download the free desktop app for offline libraries.
+        </p>
+
+        <div class="hero-badges">
+          <span class="meta-pill" data-i18n="badge_free">100% Free &amp; Open Source (GPL-3.0)</span>
+          <span class="meta-pill" data-i18n="badge_nosignup">No Sign-up Required</span>
+          <span class="meta-pill" id="releaseBadge">Desktop v1.0.1</span>
+        </div>
+
+        <div class="hero-actions">
+          <a class="button" href="https://online.meukaraoke.app.br" target="_blank" rel="noopener">
+            <span data-i18n="cta_online">Launch Web App Free</span> <span aria-hidden="true">↗</span>
+          </a>
+          <a class="button button-outline" href="#download">
+            <span data-i18n="cta_desktop">Download Desktop</span> <span aria-hidden="true">↓</span>
+          </a>
+          <a class="button button-outline" href="https://github.com/asilvamaia/meukaraoke-online" target="_blank" rel="noopener">
+            <span data-i18n="cta_github">View on GitHub</span> <span aria-hidden="true">★</span>
+          </a>
+        </div>
+
+        <p class="platform" data-i18n="hero_platform">Online (Smart TV, PC, Tablet &amp; Mobile) · Desktop for Windows, macOS &amp; Linux</p>
+        <p class="platform-links">
+          <a href="https://online.meukaraoke.app.br" target="_blank" rel="noopener">online.meukaraoke.app.br</a> ·
+          <a href="https://online.meukaraoke.app.br/tv" target="_blank" rel="noopener">/tv</a> ·
+          <a href="https://apps.microsoft.com/detail/9PDDSRM6Z3PV" target="_blank" rel="noopener">Microsoft Store</a> ·
+          <a href="https://github.com/asilvamaia/meu-karaoke/releases/download/v1.0.1/MeuKaraoke-1.0.1-macos-arm64.dmg" data-dl="macos">macOS</a> ·
+          <a href="https://github.com/asilvamaia/meu-karaoke/releases/download/v1.0.1/MeuKaraoke-1.0.1-linux-x86_64.deb" data-dl="linux-deb">Linux .deb</a> ·
+          <a href="https://github.com/asilvamaia/meu-karaoke/releases/download/v1.0.1/MeuKaraoke-1.0.1-linux-x86_64.AppImage" data-dl="linux-appimage">AppImage</a>
+        </p>
+      </div>
+
+      <div class="hero-visual">
+        <img src="assets/karaoke-party.webp" alt="Friends singing karaoke together in a living room" width="1280" height="960" fetchpriority="high">
+        <span class="photo-star" aria-hidden="true">✦</span>
+        <span class="photo-note" aria-hidden="true">♫</span>
+      </div>
+    </section>
+
+    <!-- Strip -->
+    <div class="party-strip">
+      <ul class="wrap">
+        <li><span aria-hidden="true">✦</span> <b data-i18n="strip_1">House Parties</b></li>
+        <li><span aria-hidden="true">♫</span> <b data-i18n="strip_2">Birthdays &amp; BBQs</b></li>
+        <li><span aria-hidden="true">✿</span> <b data-i18n="strip_3">Family Nights</b></li>
+        <li><span aria-hidden="true">★</span> <b data-i18n="strip_4">Holiday Celebrations</b></li>
+      </ul>
+    </div>
+
+    <!-- Two Modes -->
+    <section class="wrap section" id="modes">
+      <div class="section-heading">
+        <p class="kicker" data-i18n="modes_kicker">Two ways to sing</p>
+        <h2 data-i18n="modes_title">Pick the setup that fits your party.</h2>
+        <p data-i18n="modes_sub">Whether you want instant zero-install fun in a Smart TV browser or an offline local song catalog with pitch control, Meu Karaokê covers both.</p>
+      </div>
+
+      <div class="modes-grid">
+        <article class="feature feature-mint mode-card">
+          <div>
+            <span class="mode-badge" data-i18n="online_badge">🌐 Zero Install · Browser</span>
+            <h3 data-i18n="online_title">Meu Karaokê Online</h3>
+            <p data-i18n-html="online_desc">Start a room from your phone as Host, open <strong>online.meukaraoke.app.br/tv</strong> on your Smart TV, and share the QR Code.</p>
+            <ul class="mode-list">
+              <li data-i18n="online_li1">100% free with no account or app install needed</li>
+              <li data-i18n="online_li2">Works across any internet connection (guests don't need your Wi-Fi)</li>
+              <li data-i18n="online_li3">Smart catalog + YouTube karaoke search straight to the queue</li>
+              <li data-i18n="online_li4">Host phone controls, fair singer rotation, duets, live reactions &amp; scoring</li>
+            </ul>
+          </div>
+          <div class="card-actions">
+            <a class="button button-small" href="https://online.meukaraoke.app.br" target="_blank" rel="noopener">
+              <span data-i18n="online_cta">Create Online Party</span> <span aria-hidden="true">↗</span>
+            </a>
+            <a class="button button-outline button-small" href="https://online.meukaraoke.app.br/tv" target="_blank" rel="noopener" data-i18n="online_tv_cta">Open TV Screen (/tv)</a>
+          </div>
+        </article>
+
+        <article class="feature feature-lilac mode-card">
+          <div>
+            <span class="mode-badge" data-i18n="desktop_badge">💻 Offline &amp; Local Library</span>
+            <h3 data-i18n="desktop_title">Meu Karaokê Desktop</h3>
+            <p data-i18n="desktop_desc">Built for hosts who want their own downloaded song library, microphone setup, and offline playback without relying on internet.</p>
+            <ul class="mode-list">
+              <li data-i18n="desktop_li1">Native packages for Windows (Microsoft Store + .exe), macOS &amp; Linux</li>
+              <li data-i18n="desktop_li2">Works fully offline with your organized local karaoke files</li>
+              <li data-i18n="desktop_li3">Key / pitch shifting (semitones) &amp; local microphone support</li>
+              <li data-i18n="desktop_li4">Playlist import &amp; animated HD/4K stage backgrounds</li>
+            </ul>
+          </div>
+          <div class="card-actions">
+            <a class="button button-small" href="#download">
+              <span data-i18n="desktop_cta">Download Desktop</span> <span aria-hidden="true">↓</span>
+            </a>
+            <a class="button button-outline button-small" href="https://meukaraoke.app.br" target="_blank" rel="noopener" data-i18n="desktop_manual">Official Site</a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Video Demos -->
+    <section class="wrap section" id="videos">
+      <div class="section-heading">
+        <p class="kicker" data-i18n="videos_kicker">30-second tour</p>
+        <h2 data-i18n="videos_title">See both versions in action.</h2>
+        <p data-i18n="videos_sub">Quick mobile-format walkthroughs showing how guests scan the QR code, queue songs, and watch them play on the TV.</p>
+      </div>
+
+      <div class="videos-grid">
+        <article class="video-card">
+          <div class="video-frame">
+            <video controls preload="metadata" playsinline poster="assets/poster-online.jpg">
+              <source src="https://meukaraoke.app.br/assets/videos/online-demo.mp4" type="video/mp4">
+            </video>
+          </div>
+          <div>
+            <span class="mode-badge" data-i18n="online_badge">🌐 Zero Install · Browser</span>
+            <h3 data-i18n="online_title">Meu Karaokê Online</h3>
+            <p data-i18n="vid_online_desc">Create a room on your phone, link the Smart TV via PIN, and let everyone queue songs by scanning the QR Code.</p>
+          </div>
+        </article>
+
+        <article class="video-card">
+          <div class="video-frame">
+            <video controls preload="metadata" playsinline poster="assets/poster-desktop.jpg">
+              <source src="https://meukaraoke.app.br/assets/videos/desktop-demo.mp4" type="video/mp4">
+            </video>
+          </div>
+          <div>
+            <span class="mode-badge" data-i18n="desktop_badge">💻 Offline &amp; Local Library</span>
+            <h3 data-i18n="desktop_title">Meu Karaokê Desktop</h3>
+            <p data-i18n="vid_desktop_desc">Keep your own offline karaoke library on Windows, macOS, or Linux with pitch shift and local stage backgrounds.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Interactive Simulator -->
+    <section class="demo-section section" id="simulator">
+      <div class="wrap">
+        <div class="section-heading">
+          <p class="kicker" data-i18n="sim_kicker">Interactive preview</p>
+          <h2 data-i18n="sim_title">Try the TV + Phone remote right here.</h2>
+          <p data-i18n="sim_sub">Switch stage themes, add a song to the queue, skip tracks, or send live crowd reactions to the Smart TV screen.</p>
+        </div>
+
+        <div class="demo-grid">
+          <div class="tv">
+            <div class="tv-header">
+              <span data-i18n="sim_tv_label">Smart TV · /tv</span>
+              <div class="theme-options">
+                <span style="font-size:.8rem;color:var(--muted);" data-i18n="sim_theme_label">Stage:</span>
+                <button type="button" data-stage-pick="roxo" data-stage="roxo" aria-pressed="true" title="Stage Plum"></button>
+                <button type="button" data-stage-pick="goiaba" data-stage="goiaba" aria-pressed="false" title="Guava Pop"></button>
+                <button type="button" data-stage-pick="menta" data-stage="menta" aria-pressed="false" title="Mint Night"></button>
+              </div>
+            </div>
+
+            <div class="tv-screen" id="simTvScreen" data-stage="roxo">
+              <div class="tv-reactions-layer" id="simReactionsLayer" aria-hidden="true"></div>
+              <div class="tv-meta">
+                <span data-i18n="sim_now_badge">● LIVE ROOM · CODE K84M</span>
+                <span data-i18n="sim_qr_badge">📱 QR Ready</span>
+              </div>
+              <div class="tv-song">
+                <div class="song-title" id="simSongTitle">Evidências — Chitãozinho &amp; Xororó</div>
+                <div class="song-singer" id="simSongSinger">Now singing: Ana</div>
+                <p class="tv-line" data-i18n="sim_lyric">♪ Turn up the mic and own the chorus tonight! ♪</p>
+                <div class="progress-track"><span id="simProgressBar"></span></div>
+              </div>
+              <div class="tv-next">
+                <span data-i18n="sim_next_prefix">Up next:</span> <strong id="simNextSong">Bohemian Rhapsody — Queen (Lucas)</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="remote">
+            <div class="remote-header">
+              <strong data-i18n="sim_remote_title">Guest Phone Remote</strong>
+              <span data-i18n="sim_remote_tag">No App Needed</span>
+            </div>
+
+            <form id="simQueueForm">
+              <label for="simSongInput" data-i18n="sim_input_label">Add a song to the live queue</label>
+              <div class="queue-form-row">
+                <input id="simSongInput" type="text" maxlength="60" placeholder="Artist - Song title..." data-i18n-placeholder="sim_input_ph" required>
+                <button type="submit" class="control-btn" data-i18n="sim_add_btn">+ Queue</button>
+              </div>
+            </form>
+
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                <label data-i18n="sim_queue_label">Party Queue</label>
+                <button type="button" class="control-btn" id="simSkipBtn" data-i18n="sim_skip_btn">⏭ Skip Song</button>
+              </div>
+              <ul class="sim-queue-list" id="simQueueList"></ul>
+            </div>
+
+            <div class="reaction-controls">
+              <span style="font-size:.8rem;font-weight:800;color:var(--muted);" data-i18n="sim_react_label">Send crowd reaction to TV:</span>
+              <div class="reaction-row">
+                <button type="button" class="control-btn" data-react="👏" aria-label="Clap">👏</button>
+                <button type="button" class="control-btn" data-react="🔥" aria-label="Fire">🔥</button>
+                <button type="button" class="control-btn" data-react="🎉" aria-label="Party">🎉</button>
+                <button type="button" class="control-btn" data-react="❤️" aria-label="Heart">❤️</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section class="wrap section" id="features">
+      <div class="section-heading">
+        <p class="kicker" data-i18n="feat_kicker">Why people love it</p>
+        <h2 data-i18n="feat_title">Everything a real karaoke night needs.</h2>
+      </div>
+
+      <div class="feature-grid">
+        <article class="feature feature-lilac">
+          <span class="feature-icon" aria-hidden="true">📱</span>
+          <h3 data-i18n="f1_title">Every Phone Is a Remote</h3>
+          <p data-i18n="f1_desc">Guests scan the TV QR Code to browse songs, queue requests, and track their turn directly in their mobile browser.</p>
+        </article>
+        <article class="feature feature-peach">
+          <span class="feature-icon" aria-hidden="true">♫</span>
+          <h3 data-i18n="f2_title">YouTube &amp; Smart Catalog</h3>
+          <p data-i18n="f2_desc">Search by artist or song title, paste YouTube links, or pick from curated karaoke favorites in seconds.</p>
+        </article>
+        <article class="feature feature-mint">
+          <span class="feature-icon" aria-hidden="true">🔄</span>
+          <h3 data-i18n="f3_title">Fair Singer Rotation</h3>
+          <p data-i18n="f3_desc">Automatic round-robin ordering keeps one person from hogging the mic, with duet support and host overrides.</p>
+        </article>
+        <article class="feature feature-mint">
+          <span class="feature-icon" aria-hidden="true">🎛️</span>
+          <h3 data-i18n="f4_title">Protected Host Controls</h3>
+          <p data-i18n="f4_desc">Only the Host (or current singer) can skip the playing track. Manage volume, pause, and TV PIN right from your phone.</p>
+        </article>
+        <article class="feature feature-lilac">
+          <span class="feature-icon" aria-hidden="true">🎉</span>
+          <h3 data-i18n="f5_title">Live Reactions &amp; Score</h3>
+          <p data-i18n="f5_desc">Guests fire animated emojis onto the TV mid-song and celebrate performances with fun end-of-song scoring.</p>
+        </article>
+        <article class="feature feature-peach">
+          <span class="feature-icon" aria-hidden="true">🔓</span>
+          <h3 data-i18n="f6_title">Free, Open &amp; Self-Hostable</h3>
+          <p data-i18n="f6_desc">Licensed under GPL-3.0. No paywalls, no monthly subscription — use our hosted version or deploy on your own server.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Comparison -->
+    <section class="wrap section" id="compare">
+      <div class="section-heading">
+        <p class="kicker" data-i18n="cmp_kicker">AlternativeTo Comparison</p>
+        <h2 data-i18n="cmp_title">How Meu Karaokê compares to paid karaoke apps.</h2>
+      </div>
+      <div class="compare-wrap">
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th data-i18n="cmp_col_feat">Feature</th>
+              <th data-i18n="cmp_col_mk">Meu Karaokê</th>
+              <th data-i18n="cmp_col_paid">Typical Paid Services</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td data-i18n="cmp_r1_f">Price &amp; Subscriptions</td>
+              <td class="is-mk" data-i18n="cmp_r1_mk">100% Free (GPL-3.0 Open Source)</td>
+              <td data-i18n="cmp_r1_p">Monthly subscription or pay-per-party</td>
+            </tr>
+            <tr>
+              <td data-i18n="cmp_r2_f">Guest Sign-up / App Install</td>
+              <td class="is-mk" data-i18n="cmp_r2_mk">None — instant browser QR Code</td>
+              <td data-i18n="cmp_r2_p">Often requires app download or account</td>
+            </tr>
+            <tr>
+              <td data-i18n="cmp_r3_f">Smart TV Browser Mode</td>
+              <td class="is-mk" data-i18n="cmp_r3_mk">Built-in /tv screen with 6-char room code</td>
+              <td data-i18n="cmp_r3_p">Limited to proprietary TV apps</td>
+            </tr>
+            <tr>
+              <td data-i18n="cmp_r4_f">Offline Desktop + Local Library</td>
+              <td class="is-mk" data-i18n="cmp_r4_mk">Windows, macOS &amp; Linux Desktop app</td>
+              <td data-i18n="cmp_r4_p">Cloud-only (stops if internet drops)</td>
+            </tr>
+            <tr>
+              <td data-i18n="cmp_r5_f">Self-Hosting Option</td>
+              <td class="is-mk" data-i18n="cmp_r5_mk">Full Python/Docker source on GitHub</td>
+              <td data-i18n="cmp_r5_p">Closed source</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Downloads & Self-Host -->
+    <section class="wrap section" id="download">
+      <div class="section-heading">
+        <p class="kicker" data-i18n="dl_kicker">Get started now</p>
+        <h2 data-i18n="dl_title">Ready for the first song?</h2>
+        <p data-i18n="dl_sub">Jump straight into the browser version or download the latest desktop release from GitHub.</p>
+      </div>
+
+      <div class="download-grid">
+        <article class="dl-card is-featured">
+          <div>
+            <h3>🌐 <span data-i18n="dl_web_title">Web / Smart TV</span></h3>
+            <p data-i18n="dl_web_desc">Zero installation. Works on Smart TVs, laptops, tablets, and phones.</p>
+          </div>
+          <div class="dl-links">
+            <a class="button button-small" href="https://online.meukaraoke.app.br" target="_blank" rel="noopener" data-i18n="dl_web_btn">Open online.meukaraoke.app.br ↗</a>
+          </div>
+        </article>
+
+        <article class="dl-card">
+          <div>
+            <h3>🪟 <span data-i18n="dl_win_title">Windows</span></h3>
+            <p data-i18n="dl_win_desc">Install via Microsoft Store (recommended) or direct standalone installer.</p>
+          </div>
+          <div class="dl-links">
+            <a class="button button-small" href="https://apps.microsoft.com/detail/9PDDSRM6Z3PV" target="_blank" rel="noopener" data-i18n="dl_win_store">Microsoft Store ↗</a>
+            <a class="button button-outline button-small" href="https://github.com/asilvamaia/meu-karaoke/releases/download/v1.0.1/MeuKaraoke-1.0.1-windows-setup.exe" data-dl="windows" data-i18n="dl_win_exe">Direct Setup (.exe) ↓</a>
+          </div>
+        </article>
+
+        <article class="dl-card">
+          <div>
+            <h3>🍎 <span data-i18n="dl_mac_title">macOS</span></h3>
+            <p data-i18n="dl_mac_desc">Apple Silicon package (.dmg). On first launch, right-click → Open.</p>
+          </div>
+          <div class="dl-links">
+            <a class="button button-outline button-small" href="https://github.com/asilvamaia/meu-karaoke/releases/download/v1.0.1/MeuKaraoke-1.0.1-macos-arm64.dmg" data-dl="macos" data-i18n="dl_mac_btn">Download macOS (.dmg) ↓</a>
+          </div>
+        </article>
+
+        <article class="dl-card">
+          <div>
+            <h3>🐧 <span data-i18n="dl_lin_title">Linux</span></h3>
+            <p data-i18n="dl_lin_desc">Available as Debian/Ubuntu package (.deb) and universal AppImage.</p>
+          </div>
+          <div class="dl-links">
+            <a class="button button-outline button-small" href="https://github.com/asilvamaia/meu-karaoke/releases/download/v1.0.1/MeuKaraoke-1.0.1-linux-x86_64.deb" data-dl="linux-deb" data-i18n="dl_lin_deb">Download .deb ↓</a>
+            <a class="button button-outline button-small" href="https://github.com/asilvamaia/meu-karaoke/releases/download/v1.0.1/MeuKaraoke-1.0.1-linux-x86_64.AppImage" data-dl="linux-appimage" data-i18n="dl_lin_app">Download .AppImage ↓</a>
+          </div>
+        </article>
+      </div>
+
+      <div class="selfhost-box">
+        <div>
+          <h3 data-i18n="sh_title">Self-Host with Python or Docker</h3>
+          <p data-i18n="sh_desc">Want to run Meu Karaokê Online on your own VPS, homelab, or Raspberry Pi? Clone the repo and start in under a minute.</p>
+        </div>
+        <pre class="code-block"><code>git clone https://github.com/asilvamaia/meukaraoke-online.git
+cd meukaraoke-online
+cp .env.example .env
+pip install -r requirements.txt
+python -m pikaraoke.wsgi</code></pre>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="wrap section" id="faq">
+      <div class="section-heading">
+        <p class="kicker" data-i18n="faq_kicker">FAQ</p>
+        <h2 data-i18n="faq_title">Common questions</h2>
+      </div>
+      <div class="faq-list">
+        <details open>
+          <summary data-i18n="faq1_q">Is Meu Karaokê really free? Are there locked features?</summary>
+          <p data-i18n="faq1_a">Yes — it is 100% free and open-source under GPL-3.0, with no subscriptions or paywalled tiers.</p>
+        </details>
+        <details>
+          <summary data-i18n="faq2_q">How do I connect my Smart TV and control it from my phone?</summary>
+          <p data-i18n="faq2_a">Create a party on your phone at online.meukaraoke.app.br (your phone automatically becomes the Host). On your Smart TV browser, open online.meukaraoke.app.br/tv and enter the Room Code + TV PIN shown on your phone.</p>
+        </details>
+        <details>
+          <summary data-i18n="faq3_q">Can random guests skip someone else's song?</summary>
+          <p data-i18n="faq3_a">No! Only the Host (or KJ operator) and the singer who queued the currently playing song can skip it.</p>
+        </details>
+        <details>
+          <summary data-i18n="faq4_q">What is the difference between Online and Desktop?</summary>
+          <p data-i18n="faq4_a">Online runs directly in any browser with zero install and streams YouTube karaoke videos. Desktop installs on Windows, macOS, or Linux, stores your local music library for offline singing, and adds pitch/key shifting.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div>
+        <a class="brand" href="#top"><img src="assets/icon.png" width="32" height="32" alt=""> <span>Meu <strong>Karaokê</strong></span></a>
+        <p data-i18n="footer_credits">Free &amp; open-source karaoke project (GPL-3.0), evolved from PiKaraoke.</p>
+      </div>
+      <nav class="footer-nav" aria-label="Footer links">
+        <a href="https://meukaraoke.app.br" target="_blank" rel="noopener" data-i18n="footer_site">Official Website</a>
+        <a href="https://online.meukaraoke.app.br" target="_blank" rel="noopener" data-i18n="footer_online">Web App</a>
+        <a href="https://online.meukaraoke.app.br/tv" target="_blank" rel="noopener" data-i18n="footer_tv">TV Screen (/tv)</a>
+        <a href="https://github.com/asilvamaia/meukaraoke-online" target="_blank" rel="noopener" data-i18n="footer_repo_online">GitHub (Online)</a>
+        <a href="https://github.com/asilvamaia/meu-karaoke" target="_blank" rel="noopener" data-i18n="footer_repo_desktop">GitHub (Desktop)</a>
+        <a href="https://apps.microsoft.com/detail/9PDDSRM6Z3PV" target="_blank" rel="noopener" data-i18n="footer_store">Microsoft Store</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

@@ -241,6 +241,51 @@ def ads_txt():
     )
 
 
+@bp.route("/favicon.ico")
+def favicon_ico():
+    icon_path = Path(current_app.root_path) / "static" / "images" / "microphone.png"
+    resp = send_file(icon_path, mimetype="image/png")
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
+
+
+@bp.route("/robots.txt")
+def robots_txt():
+    base = _public_base_url()
+    body = (
+        "User-agent: *\n"
+        "Allow: /\n"
+        "Disallow: /festa/\n"
+        "Disallow: /tv/\n"
+        "Disallow: /administrar/\n"
+        "Disallow: /plataforma/\n"
+        "Disallow: /qrcode/\n"
+        "Disallow: /retrospectiva/\n"
+        f"\nSitemap: {base}/sitemap.xml\n"
+    )
+    resp = Response(body, mimetype="text/plain")
+    resp.headers["Cache-Control"] = "public, max-age=3600"
+    return resp
+
+
+@bp.route("/sitemap.xml")
+def sitemap_xml():
+    base = _public_base_url()
+    body = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"  <url><loc>{base}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n"
+        f"  <url><loc>{base}/criar</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>\n"
+        f"  <url><loc>{base}/tv</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>\n"
+        f"  <url><loc>{base}/privacidade</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n"
+        f"  <url><loc>{base}/termos</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n"
+        "</urlset>\n"
+    )
+    resp = Response(body, mimetype="application/xml; charset=utf-8")
+    resp.headers["Cache-Control"] = "public, max-age=3600"
+    return resp
+
+
 @bp.route("/health")
 def health():
     db_ok = check_db_health()
