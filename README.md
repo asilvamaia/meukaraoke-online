@@ -2,7 +2,7 @@
 
 Aplicação de karaokê **100% online, gratuita e sem cadastro**, desenvolvida para rodar diretamente no navegador de Smart TVs, computadores, tablets e celulares.
 
-- **Produção:** https://meukaraoke-online.shardweb.app/
+- **Produção:** https://online.meukaraoke.app.br/
 - **Repositório:** https://github.com/asilvamaia/meukaraoke-online
 - **Versão Desktop (independente):** https://meukaraoke.app.br
 
@@ -19,7 +19,7 @@ Aplicação de karaokê **100% online, gratuita e sem cadastro**, desenvolvida p
 ```env
 APP_NAME=meukaraoke-online
 APP_ENV=production
-PUBLIC_BASE_URL=https://meukaraoke-online.shardweb.app
+PUBLIC_BASE_URL=https://seu-dominio.exemplo.com.br
 SECRET_KEY=<chave-forte-aleatoria>
 DATABASE_URL=postgresql+psycopg://usuario:senha@host:5432/banco
 REDIS_URL=
