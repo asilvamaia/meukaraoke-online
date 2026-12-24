@@ -944,27 +944,65 @@ def api_update_my_nickname(code: str):
 
 @bp.route("/autocomplete", methods=["GET"])
 def api_autocomplete(code: str):
-    """Local-only autocomplete suggestions (NEVER calls YouTube Data API)."""
+    """Strict local-only autocomplete suggestions (NEVER calls YouTube Data API)."""
     cfg = current_app.config["APP_CONFIG"]
     if not cfg.ff_local_autocomplete:
         return jsonify({"ok": True, "suggestions": []})
+    from pikaraoke.models import Song
+    from pikaraoke.services.catalog_service import normalize_search_text
+
     with session_scope() as db:
         room, _p, _s, err = _require_participant(db, code)
         if err:
             return err
         q = sanitize_text(request.args.get("q"), 80)
-        if not q or len(q) < 2:
+        norm_q = normalize_search_text(q)
+        if not norm_q or len(norm_q) < 3:
             return jsonify({"ok": True, "suggestions": []})
-        res = search_catalog(db, q, page=1, per_page=6)
-        suggestions = [
-            {
-                "title": r.get("title") or "",
-                "artist": r.get("artist") or "",
-                "video_id": r.get("video_id") or "",
-                "label": f"{r.get('title') or ''} — {r.get('artist') or ''}".strip(" —"),
-            }
-            for r in res.get("results", [])[:6]
-        ]
+
+        tokens = [t for t in norm_q.split() if len(t) >= 2]
+        if not tokens:
+            return jsonify({"ok": True, "suggestions": []})
+
+        stmt = select(Song).where(Song.curation_status == "approved")
+        for tok in tokens[:4]:
+            like_tok = f"%{tok}%"
+            stmt = stmt.where(
+                Song.normalized_title.ilike(like_tok)
+                | Song.normalized_artist.ilike(like_tok)
+            )
+        rows = db.execute(stmt.limit(40)).scalars().all()
+
+        def _rank(s: Song) -> tuple[int, int, str]:
+            nt = s.normalized_title or ""
+            na = s.normalized_artist or ""
+            if nt.startswith(norm_q):
+                tier = 0
+            elif norm_q in nt:
+                tier = 1
+            elif na.startswith(norm_q):
+                tier = 2
+            else:
+                tier = 3
+            return (tier, -(s.play_count or 0), nt)
+
+        rows = sorted(rows, key=_rank)
+        seen_labels: set[str] = set()
+        suggestions = []
+        for s in rows:
+            key = f"{s.normalized_title}|{s.normalized_artist}"
+            if key in seen_labels:
+                continue
+            seen_labels.add(key)
+            suggestions.append(
+                {
+                    "title": s.title or "",
+                    "artist": s.artist or "",
+                    "label": f"{s.title or ''} — {s.artist or ''}".strip(" —"),
+                }
+            )
+            if len(suggestions) >= 6:
+                break
         return jsonify({"ok": True, "suggestions": suggestions, "source": "catalog_local"})
 
 

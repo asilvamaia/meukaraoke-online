@@ -1,12 +1,11 @@
 /**
  * Meu Karaoke Online — Post-Test Evolution Client UI Module
- * Features (all progressive, zero login, zero auth tokens in IndexedDB/localStorage):
- *  1. Local-only search autocomplete (0 YouTube API cost)
+ * Features (all progressive, zero login, ultra-simple UX):
+ *  1. Strict local-only search autocomplete (0 YouTube API cost, min 3 chars)
  *  2. Turn proximity alerts (3 songs / 1 song / next / your turn, deduplicated)
  *  3. Independent karaoke version quality rating modal
  *  4. Non-intrusive user feedback modal
- *  5. Host retrospective generator & privacy toggle
- *  6. Optional local profile (IndexedDB: nickname, avatar, color, personal playlists, history)
+ *  5. Host retrospective generator & privacy toggle (hidden nicknames by default)
  */
 (function () {
   "use strict";
@@ -16,8 +15,6 @@
   const CSRF = cfg.csrfToken || "";
   const STORAGE_KEY_MUTE = "mko-turn-alerts-muted";
   const STORAGE_KEY_SENT = "mko-turn-alerts-sent-" + (cfg.roomCode || "");
-  const IDB_NAME = "mko_local_profile_v1";
-  const IDB_STORE = "profile";
 
   let latestSnapshot = cfg.initialSnapshot || null;
   let lastPlaybackId = null;
@@ -48,7 +45,7 @@
   }
 
   // =========================================================================
-  // 1. LOCAL-ONLY AUTOCOMPLETE (Zero YouTube API calls!)
+  // 1. STRICT LOCAL-ONLY AUTOCOMPLETE (Zero YouTube API calls, min 3 chars)
   // =========================================================================
   const searchInput = document.getElementById("search-input");
   const acBox = document.getElementById("search-autocomplete");
@@ -66,7 +63,7 @@
     searchInput.addEventListener("input", function () {
       const q = searchInput.value.trim();
       clearTimeout(acTimer);
-      if (q.length < 2 || /^https?:\/\//i.test(q)) {
+      if (q.length < 3 || /^https?:\/\//i.test(q)) {
         hideAc();
         return;
       }
@@ -86,9 +83,16 @@
               const btn = document.createElement("button");
               btn.type = "button";
               btn.className = "mko-ac-item";
-              btn.innerHTML =
-                "<strong>" + window.mkoEscape(item.title) + "</strong>" +
-                (item.artist ? " <span>— " + window.mkoEscape(item.artist) + "</span>" : "");
+              const titleSpan = document.createElement("span");
+              titleSpan.className = "mko-ac-item-title";
+              titleSpan.textContent = item.title || "";
+              btn.appendChild(titleSpan);
+              if (item.artist) {
+                const artSpan = document.createElement("span");
+                artSpan.className = "mko-ac-item-artist";
+                artSpan.textContent = item.artist;
+                btn.appendChild(artSpan);
+              }
               btn.addEventListener("click", function () {
                 searchInput.value = item.title;
                 hideAc();
@@ -100,8 +104,12 @@
             acBox.style.display = "block";
           })
           .catch(function () {});
-      }, 220);
+      }, 240);
     });
+    const searchForm = document.getElementById("search-form");
+    if (searchForm) {
+      searchForm.addEventListener("submit", hideAc);
+    }
     document.addEventListener("click", function (e) {
       if (!e.target.closest("#search-form")) hideAc();
     });
@@ -129,7 +137,6 @@
     const myId = snap.me.id;
     const np = snap.now_playing || {};
 
-    // Check if it is currently my turn
     if (np.playback_id && np.singer_participant_id === myId) {
       const k = np.playback_id + ":now";
       const sent = getSentAlerts();
@@ -163,7 +170,6 @@
     }
   }
 
-  // Sync mute button label
   function syncMuteBtn() {
     const b = document.getElementById("btn-toggle-turn-alerts");
     if (!b) return;
@@ -174,7 +180,6 @@
   }
   syncMuteBtn();
 
-  // Track snapshots dispatched from room_app.js
   window.addEventListener("mko:snapshot", function (ev) {
     const snap = ev.detail;
     latestSnapshot = snap;
@@ -190,70 +195,7 @@
   });
 
   // =========================================================================
-  // 3. LOCAL PROFILE (IndexedDB — NO auth tokens, NO host secrets)
-  // =========================================================================
-  function openProfileDb() {
-    return new Promise(function (resolve, reject) {
-      if (!window.indexedDB) { reject(new Error("IndexedDB indisponível")); return; }
-      const req = indexedDB.open(IDB_NAME, 1);
-      req.onupgradeneeded = function (e) {
-        const db = e.target.result;
-        if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
-      };
-      req.onsuccess = function () { resolve(req.result); };
-      req.onerror = function () { reject(req.error); };
-    });
-  }
-
-  function loadLocalProfile() {
-    return openProfileDb().then(function (db) {
-      return new Promise(function (resolve) {
-        const tx = db.transaction(IDB_STORE, "readonly");
-        const r = tx.objectStore(IDB_STORE).get("me");
-        r.onsuccess = function () {
-          resolve(r.result || { version: 1, nickname: "", avatar: "🎤", color: "#6828ab", playlists: [], history: [] });
-        };
-        r.onerror = function () { resolve({ version: 1, nickname: "", avatar: "🎤", color: "#6828ab", playlists: [], history: [] }); };
-      });
-    }).catch(function () {
-      return { version: 1, nickname: "", avatar: "🎤", color: "#6828ab", playlists: [], history: [] };
-    });
-  }
-
-  function saveLocalProfile(prof) {
-    return openProfileDb().then(function (db) {
-      return new Promise(function (resolve, reject) {
-        const tx = db.transaction(IDB_STORE, "readwrite");
-        tx.objectStore(IDB_STORE).put(prof, "me");
-        tx.oncomplete = function () { resolve(true); };
-        tx.onerror = function () { reject(tx.error); };
-      });
-    });
-  }
-
-  function clearLocalProfile() {
-    return openProfileDb().then(function (db) {
-      return new Promise(function (resolve) {
-        const tx = db.transaction(IDB_STORE, "readwrite");
-        tx.objectStore(IDB_STORE).delete("me");
-        tx.oncomplete = function () { resolve(true); };
-      });
-    });
-  }
-
-  function populateProfileModal() {
-    loadLocalProfile().then(function (p) {
-      const nick = document.getElementById("prof-nickname");
-      const av = document.getElementById("prof-avatar");
-      const col = document.getElementById("prof-color");
-      if (nick) nick.value = p.nickname || (latestSnapshot && latestSnapshot.me && latestSnapshot.me.nickname) || "";
-      if (av) av.value = p.avatar || "🎤";
-      if (col) col.value = p.color || "#6828ab";
-    });
-  }
-
-  // =========================================================================
-  // 4. GLOBAL CLICK & SUBMIT DELEGATION (CSP-safe)
+  // 3. GLOBAL CLICK & SUBMIT DELEGATION (CSP-safe)
   // =========================================================================
   document.addEventListener("click", function (e) {
     if (e.target.closest("#btn-toggle-turn-alerts")) {
@@ -270,11 +212,6 @@
     }
     if (e.target.closest("#btn-open-feedback")) {
       openModal("feedback-modal");
-      return;
-    }
-    if (e.target.closest("#btn-open-profile")) {
-      populateProfileModal();
-      openModal("profile-modal");
       return;
     }
     if (e.target.closest("#btn-host-retrospective")) {
@@ -330,23 +267,6 @@
       apiJson(API_BASE + "/retrospective/toggle", { method: "POST", body: { delete: true } }).then(function () {
         closeModal("retro-modal");
         if (window.mkoToast) window.mkoToast("Retrospectiva excluída.", "info");
-      });
-      return;
-    }
-    if (e.target.closest("#btn-prof-export")) {
-      loadLocalProfile().then(function (p) {
-        const blob = new Blob([JSON.stringify(p, null, 2)], { type: "application/json" });
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = "perfil-meu-karaoke.json";
-        a.click();
-      });
-      return;
-    }
-    if (e.target.closest("#btn-prof-clear")) {
-      clearLocalProfile().then(function () {
-        populateProfileModal();
-        if (window.mkoToast) window.mkoToast("Dados locais apagados deste dispositivo.", "info");
       });
       return;
     }
@@ -406,25 +326,6 @@
     });
   }
 
-  // Submit: Save local profile
-  const profForm = document.getElementById("profile-form");
-  if (profForm) {
-    profForm.addEventListener("submit", function (e) {
-      e.preventDefault();
-      loadLocalProfile().then(function (p) {
-        p.nickname = ((document.getElementById("prof-nickname") || {}).value || "").trim().slice(0, 40);
-        p.avatar = (document.getElementById("prof-avatar") || {}).value || "🎤";
-        p.color = (document.getElementById("prof-color") || {}).value || "#6828ab";
-        p.version = 1;
-        return saveLocalProfile(p);
-      }).then(function () {
-        closeModal("profile-modal");
-        if (window.mkoToast) window.mkoToast("Perfil salvo neste dispositivo!", "success");
-      });
-    });
-  }
-
-  // Initialize from initialSnapshot
   if (latestSnapshot) {
     window.dispatchEvent(new CustomEvent("mko:snapshot", { detail: latestSnapshot }));
   }
