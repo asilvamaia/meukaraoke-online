@@ -317,6 +317,111 @@ def logout():
     return redirect(url_for("platform_admin.dashboard"))
 
 
+def _format_idle_duration(seconds: int) -> str:
+    """Format an idle duration in seconds as a concise PT-BR human string."""
+    sec = max(0, int(seconds))
+    if sec < 60:
+        return f"{sec}s"
+    mins, rem_s = divmod(sec, 60)
+    if mins < 60:
+        return f"{mins} min"
+    hours, rem_m = divmod(mins, 60)
+    if hours < 24:
+        return f"{hours}h {rem_m}min" if rem_m else f"{hours}h"
+    days, rem_h = divmod(hours, 24)
+    return f"{days}d {rem_h}h" if rem_h else f"{days}d"
+
+
+@bp.route("/rooms/<room_id>/details", methods=["GET"])
+def room_details(room_id: str):
+    """Return participants, played songs, and inactivity duration for an active room."""
+    if not _is_platform_admin():
+        return jsonify({"ok": False, "error": "Não autorizado."}), 401
+    now = utcnow()
+    with session_scope() as db:
+        room = db.get(Room, room_id)
+        if room is None:
+            return jsonify({"ok": False, "error": "Sala não encontrada."}), 404
+
+        participants = (
+            db.execute(
+                select(Participant)
+                .where(Participant.room_id == room.id)
+                .order_by(Participant.joined_at.asc())
+            )
+            .scalars()
+            .all()
+        )
+        history = (
+            db.execute(
+                select(PlayHistory)
+                .where(PlayHistory.room_id == room.id)
+                .order_by(PlayHistory.played_at.desc())
+                .limit(200)
+            )
+            .scalars()
+            .all()
+        )
+        queue_count = db.execute(
+            select(func.count(QueueItem.id)).where(
+                QueueItem.room_id == room.id,
+                QueueItem.status.in_(("queued", "playing")),
+            )
+        ).scalar_one()
+
+        room_idle_s = int((now - (room.last_activity_at or room.created_at)).total_seconds())
+
+        def _fmt_dt(dt):
+            return dt.strftime("%d/%m %H:%M:%S") if dt else "—"
+
+        participants_data = []
+        for p in participants:
+            p_idle_s = int((now - (p.last_seen_at or p.joined_at)).total_seconds())
+            participants_data.append(
+                {
+                    "nickname": p.nickname,
+                    "role": p.role,
+                    "is_banned": bool(p.is_banned),
+                    "joined_at": _fmt_dt(p.joined_at),
+                    "last_seen_at": _fmt_dt(p.last_seen_at),
+                    "idle_seconds": max(0, p_idle_s),
+                    "idle_human": _format_idle_duration(p_idle_s),
+                }
+            )
+
+        played_data = [
+            {
+                "title": h.title,
+                "singer_name": h.singer_name,
+                "duet_partner_name": h.duet_partner_name,
+                "end_reason": h.end_reason,
+                "played_at": _fmt_dt(h.played_at),
+            }
+            for h in history
+        ]
+
+        return jsonify(
+            {
+                "ok": True,
+                "room": {
+                    "id": room.id,
+                    "code": room.code,
+                    "name": room.name,
+                    "status": room.status,
+                    "is_locked": bool(room.is_locked),
+                    "created_at": _fmt_dt(room.created_at),
+                    "last_activity_at": _fmt_dt(room.last_activity_at),
+                    "expires_at": _fmt_dt(room.expires_at),
+                    "idle_seconds": max(0, room_idle_s),
+                    "idle_human": _format_idle_duration(room_idle_s),
+                    "queue_count": int(queue_count),
+                },
+                "participants": participants_data,
+                "played_songs": played_data,
+            }
+        )
+
+
 @bp.route("/rooms/<room_id>/terminate", methods=["POST"])
 def terminate_room(room_id: str):
     if not _is_platform_admin():

@@ -538,8 +538,12 @@
           <tbody>
             {% for r in rooms %}
             <tr>
-              <td class="mko-code-badge">{{ r.code }}</td>
-              <td>{{ r.name }}</td>
+              <td class="mko-code-badge">
+                <button type="button" class="button is-ghost is-small p-0 mko-code-badge has-text-link js-room-details-btn" data-url="{{ url_for('platform_admin.room_details', room_id=r.id) }}" title="Ver participantes, músicas e inatividade">{{ r.code }}</button>
+              </td>
+              <td>
+                <button type="button" class="button is-ghost is-small p-0 has-text-weight-semibold js-room-details-btn" data-url="{{ url_for('platform_admin.room_details', room_id=r.id) }}" title="Ver participantes, músicas e inatividade">{{ r.name }}</button>
+              </td>
               <td>{{ r.created_at }}</td>
               <td>{{ r.last_activity }}</td>
               <td>{{ r.expires_at }}</td>
@@ -562,6 +566,52 @@
       <pre class="pa-logs">{% for line in logs %}{{ line }}
 {% endfor %}</pre>
     </div>
+
+    <!-- Modal: Detalhes da Festa Ativa -->
+    <div id="room-details-modal" class="modal">
+      <div class="modal-background js-room-details-close"></div>
+      <div class="modal-card" style="max-width: 720px; width: calc(100% - 1.5rem);">
+        <header class="modal-card-head">
+          <p class="modal-card-title is-size-5 has-text-weight-bold" id="rd-modal-title">Detalhes da Festa</p>
+          <button type="button" class="delete js-room-details-close" aria-label="Fechar"></button>
+        </header>
+        <section class="modal-card-body">
+          <div id="rd-loading" class="has-text-centered py-5 pa-muted">Carregando informações da sala...</div>
+          <div id="rd-error" class="notification is-danger is-light is-hidden"></div>
+          <div id="rd-content" class="is-hidden">
+            <div class="columns is-mobile is-multiline mb-4">
+              <div class="column is-4-tablet is-6-mobile">
+                <div class="box p-3 has-text-centered">
+                  <p class="is-size-7 pa-muted">Tempo de inatividade</p>
+                  <p class="title is-5 mb-0 has-text-warning" id="rd-idle">—</p>
+                </div>
+              </div>
+              <div class="column is-4-tablet is-6-mobile">
+                <div class="box p-3 has-text-centered">
+                  <p class="is-size-7 pa-muted">Participantes</p>
+                  <p class="title is-5 mb-0 has-text-info" id="rd-part-count">0</p>
+                </div>
+              </div>
+              <div class="column is-4-tablet is-12-mobile">
+                <div class="box p-3 has-text-centered">
+                  <p class="is-size-7 pa-muted">Reproduzidas / Na fila</p>
+                  <p class="title is-5 mb-0 has-text-success" id="rd-songs-count">0 / 0</p>
+                </div>
+              </div>
+            </div>
+
+            <h3 class="title is-6 mb-2">Participantes</h3>
+            <div id="rd-participants" class="mb-4"></div>
+
+            <h3 class="title is-6 mb-2">Músicas Reproduzidas</h3>
+            <div id="rd-played-songs"></div>
+          </div>
+        </section>
+        <footer class="modal-card-foot is-justify-content-flex-end">
+          <button type="button" class="button is-light js-room-details-close">Fechar</button>
+        </footer>
+      </div>
+    </div>
     {% endif %}
   </div>
 </section>
@@ -578,12 +628,194 @@
       if (meta) meta.setAttribute("content", isDark ? "#140d21" : "#fffaf5");
     }
     syncThemeLabels();
+
+    var rdModal = document.getElementById("room-details-modal");
+    var rdTitle = document.getElementById("rd-modal-title");
+    var rdLoading = document.getElementById("rd-loading");
+    var rdError = document.getElementById("rd-error");
+    var rdContent = document.getElementById("rd-content");
+
+    function closeRoomDetails() {
+      if (rdModal) rdModal.classList.remove("is-active");
+    }
+    document.querySelectorAll(".js-room-details-close").forEach(function (el) {
+      el.addEventListener("click", closeRoomDetails);
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") closeRoomDetails();
+    });
+
+    function openRoomDetails(url) {
+      if (!rdModal || !url) return;
+      rdTitle.textContent = "Detalhes da Festa";
+      rdLoading.classList.remove("is-hidden");
+      rdError.classList.add("is-hidden");
+      rdContent.classList.add("is-hidden");
+      rdModal.classList.add("is-active");
+
+      fetch(url, { credentials: "same-origin" })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          rdLoading.classList.add("is-hidden");
+          if (!data || !data.ok) {
+            rdError.textContent = (data && data.error) || "Não foi possível carregar os detalhes da sala.";
+            rdError.classList.remove("is-hidden");
+            return;
+          }
+          var room = data.room || {};
+          var parts = data.participants || [];
+          var songs = data.played_songs || [];
+
+          rdTitle.textContent = (room.code || "") + " — " + (room.name || "Festa");
+          document.getElementById("rd-idle").textContent = room.idle_human || "0s";
+          document.getElementById("rd-part-count").textContent = String(parts.length);
+          document.getElementById("rd-songs-count").textContent = String(songs.length) + " / " + String(room.queue_count || 0);
+
+          var partsEl = document.getElementById("rd-participants");
+          if (!parts.length) {
+            partsEl.innerHTML = '<p class="is-size-7 pa-muted">Nenhum participante registrado.</p>';
+          } else {
+            var pRows = parts.map(function (p) {
+              var roleBadge = p.role === "host"
+                ? '<span class="tag is-warning is-light is-small">Anfitrião</span>'
+                : '<span class="tag is-light is-small">Convidado</span>';
+              if (p.is_banned) roleBadge += ' <span class="tag is-danger is-small">Banido</span>';
+              return "<tr>" +
+                "<td class=\"has-text-weight-semibold\">" + window.mkoEscape(p.nickname) + "</td>" +
+                "<td>" + roleBadge + "</td>" +
+                "<td class=\"is-size-7\">" + window.mkoEscape(p.joined_at) + "</td>" +
+                "<td class=\"is-size-7\">" + window.mkoEscape(p.idle_human) + "</td>" +
+                "</tr>";
+            }).join("");
+            partsEl.innerHTML = '<div class="table-container"><table class="table is-fullwidth is-narrow is-striped"><thead><tr><th>Participante</th><th>Papel</th><th>Entrou (UTC)</th><th>Inatividade</th></tr></thead><tbody>' + pRows + "</tbody></table></div>";
+          }
+
+          var songsEl = document.getElementById("rd-played-songs");
+          if (!songs.length) {
+            songsEl.innerHTML = '<p class="is-size-7 pa-muted">Nenhuma música reproduzida ainda nesta festa.</p>';
+          } else {
+            var sRows = songs.map(function (s) {
+              var singer = s.singer_name + (s.duet_partner_name ? (" & " + s.duet_partner_name) : "");
+              return "<tr>" +
+                "<td class=\"has-text-weight-semibold\">" + window.mkoEscape(s.title) + "</td>" +
+                "<td class=\"is-size-7\">" + window.mkoEscape(singer) + "</td>" +
+                "<td class=\"is-size-7\">" + window.mkoEscape(s.played_at) + "</td>" +
+                "</tr>";
+            }).join("");
+            songsEl.innerHTML = '<div class="table-container"><table class="table is-fullwidth is-narrow is-striped"><thead><tr><th>Música</th><th>Cantor</th><th>Horário (UTC)</th></tr></thead><tbody>' + sRows + "</tbody></table></div>";
+          }
+
+          rdContent.classList.remove("is-hidden");
+        })
+        .catch(function () {
+          rdLoading.classList.add("is-hidden");
+          rdError.textContent = "Erro de rede ao consultar detalhes da sala.";
+          rdError.classList.remove("is-hidden");
+        });
+    }
+
+    document.querySelectorAll(".js-room-details-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        openRoomDetails(btn.getAttribute("data-url"));
+      });
+    });
     document.addEventListener("click", function (e) {
       if (e.target.closest(".js-pa-theme-toggle")) {
         var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
         document.documentElement.setAttribute("data-theme", next);
         try { localStorage.setItem("meukaraoke-online-theme", next); } catch (err) {}
         syncThemeLabels();
+
+    var rdModal = document.getElementById("room-details-modal");
+    var rdTitle = document.getElementById("rd-modal-title");
+    var rdLoading = document.getElementById("rd-loading");
+    var rdError = document.getElementById("rd-error");
+    var rdContent = document.getElementById("rd-content");
+
+    function closeRoomDetails() {
+      if (rdModal) rdModal.classList.remove("is-active");
+    }
+    document.querySelectorAll(".js-room-details-close").forEach(function (el) {
+      el.addEventListener("click", closeRoomDetails);
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") closeRoomDetails();
+    });
+
+    function openRoomDetails(url) {
+      if (!rdModal || !url) return;
+      rdTitle.textContent = "Detalhes da Festa";
+      rdLoading.classList.remove("is-hidden");
+      rdError.classList.add("is-hidden");
+      rdContent.classList.add("is-hidden");
+      rdModal.classList.add("is-active");
+
+      fetch(url, { credentials: "same-origin" })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          rdLoading.classList.add("is-hidden");
+          if (!data || !data.ok) {
+            rdError.textContent = (data && data.error) || "Não foi possível carregar os detalhes da sala.";
+            rdError.classList.remove("is-hidden");
+            return;
+          }
+          var room = data.room || {};
+          var parts = data.participants || [];
+          var songs = data.played_songs || [];
+
+          rdTitle.textContent = (room.code || "") + " — " + (room.name || "Festa");
+          document.getElementById("rd-idle").textContent = room.idle_human || "0s";
+          document.getElementById("rd-part-count").textContent = String(parts.length);
+          document.getElementById("rd-songs-count").textContent = String(songs.length) + " / " + String(room.queue_count || 0);
+
+          var partsEl = document.getElementById("rd-participants");
+          if (!parts.length) {
+            partsEl.innerHTML = '<p class="is-size-7 pa-muted">Nenhum participante registrado.</p>';
+          } else {
+            var pRows = parts.map(function (p) {
+              var roleBadge = p.role === "host"
+                ? '<span class="tag is-warning is-light is-small">Anfitrião</span>'
+                : '<span class="tag is-light is-small">Convidado</span>';
+              if (p.is_banned) roleBadge += ' <span class="tag is-danger is-small">Banido</span>';
+              return "<tr>" +
+                "<td class=\"has-text-weight-semibold\">" + window.mkoEscape(p.nickname) + "</td>" +
+                "<td>" + roleBadge + "</td>" +
+                "<td class=\"is-size-7\">" + window.mkoEscape(p.joined_at) + "</td>" +
+                "<td class=\"is-size-7\">" + window.mkoEscape(p.idle_human) + "</td>" +
+                "</tr>";
+            }).join("");
+            partsEl.innerHTML = '<div class="table-container"><table class="table is-fullwidth is-narrow is-striped"><thead><tr><th>Participante</th><th>Papel</th><th>Entrou (UTC)</th><th>Inatividade</th></tr></thead><tbody>' + pRows + "</tbody></table></div>";
+          }
+
+          var songsEl = document.getElementById("rd-played-songs");
+          if (!songs.length) {
+            songsEl.innerHTML = '<p class="is-size-7 pa-muted">Nenhuma música reproduzida ainda nesta festa.</p>';
+          } else {
+            var sRows = songs.map(function (s) {
+              var singer = s.singer_name + (s.duet_partner_name ? (" & " + s.duet_partner_name) : "");
+              return "<tr>" +
+                "<td class=\"has-text-weight-semibold\">" + window.mkoEscape(s.title) + "</td>" +
+                "<td class=\"is-size-7\">" + window.mkoEscape(singer) + "</td>" +
+                "<td class=\"is-size-7\">" + window.mkoEscape(s.played_at) + "</td>" +
+                "</tr>";
+            }).join("");
+            songsEl.innerHTML = '<div class="table-container"><table class="table is-fullwidth is-narrow is-striped"><thead><tr><th>Música</th><th>Cantor</th><th>Horário (UTC)</th></tr></thead><tbody>' + sRows + "</tbody></table></div>";
+          }
+
+          rdContent.classList.remove("is-hidden");
+        })
+        .catch(function () {
+          rdLoading.classList.add("is-hidden");
+          rdError.textContent = "Erro de rede ao consultar detalhes da sala.";
+          rdError.classList.remove("is-hidden");
+        });
+    }
+
+    document.querySelectorAll(".js-room-details-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        openRoomDetails(btn.getAttribute("data-url"));
+      });
+    });
       }
     });
   })();
