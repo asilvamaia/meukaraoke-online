@@ -210,10 +210,12 @@ def api_search(code: str):
                     raw_query=q,
                     room_id=room.id,
                     local_results_count=len(cat_res["results"]),
+                    total_results_count=len(merged),
                     source=yt_res["source"] if yt_res.get("results") else cat_res["source"],
                     external_called=True,
                     response_ms=int(cat_res.get("elapsed_ms", 0)),
                     had_error=bool(yt_res.get("source") == "youtube_error"),
+                    track_unmet_demand=True,
                 )
                 check_quota_alerts(db, cfg)
             return jsonify(
@@ -239,9 +241,11 @@ def api_search(code: str):
                 raw_query=q,
                 room_id=room.id,
                 local_results_count=len(cat_res["results"]),
+                total_results_count=len(cat_res["results"]),
                 source=cat_res["source"],
                 external_called=False,
                 response_ms=int(cat_res.get("elapsed_ms", 0)),
+                track_unmet_demand=(source_mode == "auto"),
             )
 
         return jsonify(

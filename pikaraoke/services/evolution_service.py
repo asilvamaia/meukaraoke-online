@@ -231,6 +231,8 @@ def record_search_telemetry(
     response_ms: int,
     had_error: bool = False,
     added_to_queue: bool = False,
+    total_results_count: int | None = None,
+    track_unmet_demand: bool = False,
 ) -> None:
     """Record anonymized search statistics (no IP, cookies, or session IDs)."""
     clean = sanitize_text(raw_query, 160)
@@ -254,7 +256,8 @@ def record_search_telemetry(
         )
     )
 
-    if local_results_count == 0 and not had_error:
+    effective_total = local_results_count if total_results_count is None else max(0, int(total_results_count))
+    if track_unmet_demand and effective_total == 0 and not had_error:
         demand = db.execute(
             select(UnmetDemand).where(UnmetDemand.normalized_query == norm)
         ).scalar_one_or_none()
