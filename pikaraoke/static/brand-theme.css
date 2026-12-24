@@ -18,6 +18,7 @@
 
 /* ---- DARK MODE (Stage Plum Night — derived from meukaraoke.app.br TV palette) ---- */
 html[data-theme="dark"] {
+  color-scheme: dark;
   --mko-bg: #140d21;
   --mko-bg-glow: rgba(112, 55, 163, 0.34);
   --mko-surface: #1f1433;
@@ -66,6 +67,7 @@ html[data-theme="dark"] {
 
 /* ---- LIGHT MODE (Exact match to meukaraoke.app.br) ---- */
 html[data-theme="light"] {
+  color-scheme: light;
   --mko-bg: #fffaf5;
   --mko-bg-glow: rgba(238, 225, 255, 0.72);
   --mko-surface: #ffffff;
@@ -78,17 +80,55 @@ html[data-theme="light"] {
   --mko-violet: #6828ab;
   --mko-btn-shadow: #29193f;
 
+  /* Override ALL Bulma v1 HSL scheme variables so OS dark mode NEVER leaks into light mode */
   --bulma-family-primary: var(--mko-body);
+  --bulma-scheme-h: 268;
+  --bulma-scheme-s: 36%;
+  --bulma-scheme-main-l: 100%;
+  --bulma-scheme-main-bis-l: 98%;
+  --bulma-scheme-main-ter-l: 96%;
+  --bulma-scheme-invert-l: 12%;
+  --bulma-background-l: 96%;
+  --bulma-border-weak-l: 90%;
+  --bulma-border-l: 84%;
+  --bulma-text-h: 265deg;
+  --bulma-text-s: 43%;
+  --bulma-text-l: 17%;
+  --bulma-text-weak-l: 38%;
+  --bulma-text-strong-l: 14%;
+  --bulma-light-h: 268deg;
+  --bulma-light-s: 60%;
+  --bulma-light-l: 95%;
+  --bulma-light-invert-l: 20%;
+  --bulma-dark-h: 265deg;
+  --bulma-dark-s: 40%;
+  --bulma-dark-l: 20%;
+  --bulma-primary-h: 269deg;
+  --bulma-primary-s: 62%;
+  --bulma-primary-l: 41%;
+  --bulma-link-h: 269deg;
+  --bulma-link-s: 62%;
+  --bulma-link-l: 41%;
   --bulma-body-background-color: var(--mko-bg);
   --bulma-scheme-main: var(--mko-surface);
   --bulma-scheme-main-ter: #faf4ff;
   --bulma-dark: #f3e8ff;
   --bulma-text: var(--mko-ink);
   --bulma-text-weak: var(--mko-muted);
+  --bulma-text-strong: var(--mko-ink);
   --bulma-border-weak: var(--mko-border);
   --bulma-border: #d7c4dc;
   --bulma-primary: #6828ab;
   --bulma-link: #6828ab;
+  --bulma-strong-color: var(--mko-ink);
+  --bulma-table-color: var(--mko-ink);
+  --bulma-table-head-cell-color: #3c2163;
+  --bulma-table-background-color: var(--mko-surface);
+  --bulma-table-striped-row-even-background-color: #faf7ff;
+  --bulma-table-cell-border-color: #ebe0f7;
+  --bulma-pagination-color: var(--mko-ink);
+  --bulma-pagination-border-color: #cbb5e8;
+  --bulma-pagination-hover-border-color: #6828ab;
   --bulma-radius: 16px;
 }
 
@@ -135,8 +175,84 @@ html[data-theme="light"] .modal-content.box {
 html[data-theme="light"] .has-text-white,
 html[data-theme="light"] .title,
 html[data-theme="light"] .subtitle,
-html[data-theme="light"] .label {
+html[data-theme="light"] .label,
+html[data-theme="light"] strong,
+html[data-theme="light"] b {
   color: var(--mko-ink) !important;
+}
+
+/* Ensure Bulma pagination, tables, tags, and light buttons stay high-contrast in Light Mode */
+html[data-theme="light"] .pagination-previous,
+html[data-theme="light"] .pagination-next,
+html[data-theme="light"] .pagination-link {
+  background: #f3ebff !important;
+  color: #29193f !important;
+  border: 1.5px solid #cbb5e8 !important;
+  font-weight: 700 !important;
+}
+html[data-theme="light"] .pagination-previous:hover,
+html[data-theme="light"] .pagination-next:hover,
+html[data-theme="light"] .pagination-link:hover {
+  background: #e7d8fc !important;
+  border-color: #6828ab !important;
+}
+html[data-theme="light"] .pagination-link.is-current {
+  background: #6828ab !important;
+  color: #ffffff !important;
+  border-color: #6828ab !important;
+}
+html[data-theme="light"] .table {
+  background: #ffffff !important;
+  color: #29193f !important;
+}
+html[data-theme="light"] .table thead th {
+  color: #3c2163 !important;
+}
+html[data-theme="light"] .table tbody td {
+  color: #29193f !important;
+}
+html[data-theme="light"] .button.is-light:not(.is-primary):not(.is-info):not(.is-link):not(.is-success):not(.is-warning):not(.is-danger) {
+  background: #f1eafb !important;
+  color: #29193f !important;
+  border: 1px solid #d5c1ef !important;
+}
+html[data-theme="light"] .button.is-primary.is-light {
+  background: #efe5fc !important;
+  color: #541d91 !important;
+  border: 1px solid #cfb6f0 !important;
+}
+html[data-theme="light"] .button.is-info.is-light {
+  background: #e8f3fe !important;
+  color: #0e4f8c !important;
+  border: 1px solid #bcd9f7 !important;
+}
+html[data-theme="light"] .button.is-success.is-light {
+  background: #e4f6ed !important;
+  color: #0a6b41 !important;
+  border: 1px solid #b3e2cb !important;
+}
+html[data-theme="light"] .button.is-warning.is-light {
+  background: #fff4d4 !important;
+  color: #7d4c00 !important;
+  border: 1px solid #efd084 !important;
+}
+html[data-theme="light"] .button.is-danger.is-light {
+  background: #fde8ec !important;
+  color: #9e1232 !important;
+  border: 1px solid #f4bec9 !important;
+}
+html[data-theme="dark"] .pagination-previous,
+html[data-theme="dark"] .pagination-next,
+html[data-theme="dark"] .pagination-link {
+  background: #281842 !important;
+  color: #f4ecff !important;
+  border: 1.5px solid #4c3275 !important;
+  font-weight: 700 !important;
+}
+html[data-theme="dark"] .pagination-link.is-current {
+  background: #ffe16d !important;
+  color: #29193f !important;
+  border-color: #ffe16d !important;
 }
 
 html[data-theme="light"] .has-text-grey-light {
@@ -361,8 +477,8 @@ html[data-theme="light"] .mko-code-badge.has-text-success {
   display: block;
 }
 html[data-theme="light"] .mko-wordmark strong {
-  color: var(--mko-violet-dark);
+  color: var(--mko-violet-dark) !important;
 }
 html[data-theme="dark"] .mko-wordmark strong {
-  color: var(--mko-yellow);
+  color: var(--mko-yellow) !important;
 }
