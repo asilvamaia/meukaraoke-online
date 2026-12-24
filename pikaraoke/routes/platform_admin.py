@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import hmac
 import json
 import logging
@@ -154,9 +155,9 @@ def dashboard():
                 "id": r.id,
                 "code": r.code,
                 "name": r.name,
-                "created_at": r.created_at.strftime("%d/%m %H:%M"),
-                "last_activity": r.last_activity_at.strftime("%d/%m %H:%M"),
-                "expires_at": r.expires_at.strftime("%d/%m %H:%M"),
+                "created_at": _fmt_brt(r.created_at, "%d/%m %H:%M"),
+                "last_activity": _fmt_brt(r.last_activity_at, "%d/%m %H:%M"),
+                "expires_at": _fmt_brt(r.expires_at, "%d/%m %H:%M"),
                 "is_locked": r.is_locked,
             }
             for r in active_rooms
@@ -317,6 +318,20 @@ def logout():
     return redirect(url_for("platform_admin.dashboard"))
 
 
+_BRT_OFFSET = datetime.timedelta(hours=-3)
+
+
+def _fmt_brt(dt: datetime.datetime | None, fmt: str = "%d/%m %H:%M:%S") -> str:
+    """Format a UTC datetime in Brazil time (UTC-3)."""
+    if dt is None:
+        return "—"
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(datetime.timezone(_BRT_OFFSET))
+    else:
+        dt = dt + _BRT_OFFSET
+    return dt.strftime(fmt)
+
+
 def _format_idle_duration(seconds: int) -> str:
     """Format an idle duration in seconds as a concise PT-BR human string."""
     sec = max(0, int(seconds))
@@ -371,9 +386,6 @@ def room_details(room_id: str):
 
         room_idle_s = int((now - (room.last_activity_at or room.created_at)).total_seconds())
 
-        def _fmt_dt(dt):
-            return dt.strftime("%d/%m %H:%M:%S") if dt else "—"
-
         participants_data = []
         for p in participants:
             p_idle_s = int((now - (p.last_seen_at or p.joined_at)).total_seconds())
@@ -382,8 +394,8 @@ def room_details(room_id: str):
                     "nickname": p.nickname,
                     "role": p.role,
                     "is_banned": bool(p.is_banned),
-                    "joined_at": _fmt_dt(p.joined_at),
-                    "last_seen_at": _fmt_dt(p.last_seen_at),
+                    "joined_at": _fmt_brt(p.joined_at),
+                    "last_seen_at": _fmt_brt(p.last_seen_at),
                     "idle_seconds": max(0, p_idle_s),
                     "idle_human": _format_idle_duration(p_idle_s),
                 }
@@ -395,7 +407,7 @@ def room_details(room_id: str):
                 "singer_name": h.singer_name,
                 "duet_partner_name": h.duet_partner_name,
                 "end_reason": h.end_reason,
-                "played_at": _fmt_dt(h.played_at),
+                "played_at": _fmt_brt(h.played_at),
             }
             for h in history
         ]
@@ -409,9 +421,9 @@ def room_details(room_id: str):
                     "name": room.name,
                     "status": room.status,
                     "is_locked": bool(room.is_locked),
-                    "created_at": _fmt_dt(room.created_at),
-                    "last_activity_at": _fmt_dt(room.last_activity_at),
-                    "expires_at": _fmt_dt(room.expires_at),
+                    "created_at": _fmt_brt(room.created_at),
+                    "last_activity_at": _fmt_brt(room.last_activity_at),
+                    "expires_at": _fmt_brt(room.expires_at),
                     "idle_seconds": max(0, room_idle_s),
                     "idle_human": _format_idle_duration(room_idle_s),
                     "queue_count": int(queue_count),
