@@ -41,7 +41,14 @@ from pikaraoke.models import (
     utcnow,
 )
 from pikaraoke.routes.socket_events import broadcast_to_room, get_connected_socket_count
-from pikaraoke.security import extract_youtube_video_id, get_client_ip, sanitize_text
+from pikaraoke.security import (
+    extract_youtube_video_id,
+    get_client_ip,
+    sanitize_text,
+    session_cookie_name,
+    set_secure_cookie,
+    tv_cookie_name,
+)
 from pikaraoke.services.catalog_service import (
     GENRE_DEFINITIONS,
     VERSION_TYPE_LABELS,
@@ -54,7 +61,15 @@ from pikaraoke.services.catalog_service import (
     normalize_search_text,
     upsert_catalog_entry,
 )
-from pikaraoke.services.room_service import close_room
+from pikaraoke.services.room_service import (
+    build_room_snapshot,
+    close_room,
+    ensure_fixed_test_room,
+    is_fixed_test_room,
+    open_fixed_test_room_host_session,
+    open_fixed_test_room_tv_session,
+    reset_fixed_test_room,
+)
 from pikaraoke.services.youtube_service import YouTubeService, get_quota_status
 
 bp = Blueprint("platform_admin", __name__, url_prefix="/plataforma")
@@ -99,6 +114,34 @@ def dashboard():
         session["mko_platform_csrf"] = secrets.token_urlsafe(24)
 
     with session_scope() as db:
+        fixed_info = ensure_fixed_test_room(db, cfg)
+        fixed_room = fixed_info["room"]
+        fixed_participants = db.execute(
+            select(func.count(Participant.id)).where(
+                Participant.room_id == fixed_room.id,
+                Participant.is_banned.is_(False),
+            )
+        ).scalar_one()
+        fixed_queue = db.execute(
+            select(func.count(QueueItem.id)).where(
+                QueueItem.room_id == fixed_room.id,
+                QueueItem.status == "queued",
+            )
+        ).scalar_one()
+        base_url = cfg.public_base_url or request.url_root.rstrip("/")
+        fixed_test_room = {
+            "id": fixed_room.id,
+            "code": fixed_info["code"],
+            "name": fixed_info["name"],
+            "tv_pin": fixed_info["tv_pin"],
+            "host_code": fixed_info["host_code"],
+            "join_url": f"{base_url}/festa/{fixed_info['code']}",
+            "tv_connect_url": f"{base_url}/tv?codigo={fixed_info['code']}",
+            "tv_url": f"{base_url}/tv/{fixed_info['code']}",
+            "participants_count": int(fixed_participants),
+            "queue_count": int(fixed_queue),
+        }
+
         active_rooms = (
             db.execute(
                 select(Room)
@@ -157,8 +200,9 @@ def dashboard():
                 "name": r.name,
                 "created_at": _fmt_brt(r.created_at, "%d/%m %H:%M"),
                 "last_activity": _fmt_brt(r.last_activity_at, "%d/%m %H:%M"),
-                "expires_at": _fmt_brt(r.expires_at, "%d/%m %H:%M"),
+                "expires_at": "Nunca expira" if is_fixed_test_room(r, cfg) else _fmt_brt(r.expires_at, "%d/%m %H:%M"),
                 "is_locked": r.is_locked,
+                "is_fixed_test": is_fixed_test_room(r, cfg),
             }
             for r in active_rooms
         ]
@@ -248,6 +292,7 @@ def dashboard():
         authenticated=True,
         configured=True,
         metrics=metrics,
+        fixed_test_room=fixed_test_room,
         rooms=rooms_list,
         imports=imports_list,
         validation_jobs=jobs_list,
@@ -441,18 +486,82 @@ def terminate_room(room_id: str):
     token = request.form.get("csrf_token", "") or request.headers.get("X-CSRF-Token", "")
     if not token or not hmac.compare_digest(token, session.get("mko_platform_csrf", "")):
         return jsonify({"ok": False, "error": "CSRF inválido."}), 403
+    cfg = current_app.config["APP_CONFIG"]
     with session_scope() as db:
         room = db.get(Room, room_id)
         if room is not None and room.status == "active":
-            close_room(db, room)
-            socketio = current_app.config.get("SOCKETIO")
-            if socketio:
-                broadcast_to_room(
-                    socketio,
-                    room.id,
-                    "room_closed",
-                    {"message": "Esta sala foi encerrada pela administração da plataforma."},
-                )
+            if is_fixed_test_room(room, cfg):
+                reset_fixed_test_room(db, cfg)
+                socketio = current_app.config.get("SOCKETIO")
+                if socketio:
+                    broadcast_to_room(
+                        socketio,
+                        room.id,
+                        "room_snapshot",
+                        build_room_snapshot(db, room, None),
+                    )
+            else:
+                close_room(db, room)
+                socketio = current_app.config.get("SOCKETIO")
+                if socketio:
+                    broadcast_to_room(
+                        socketio,
+                        room.id,
+                        "room_closed",
+                        {"message": "Esta sala foi encerrada pela administração da plataforma."},
+                    )
+    return redirect(url_for("platform_admin.dashboard"))
+
+
+@bp.route("/test-room/open-host", methods=["POST"])
+def open_fixed_test_host():
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    cfg = current_app.config["APP_CONFIG"]
+    with session_scope() as db:
+        info = open_fixed_test_room_host_session(db, cfg)
+        code = info["code"]
+        session_token = info["session_token"]
+        host_code = info["host_code"]
+    resp = redirect(url_for("rooms.room_view", code=code))
+    set_secure_cookie(resp, session_cookie_name(code), session_token, cfg.session_ttl_seconds)
+    set_secure_cookie(resp, f"mko_rec_{code}", host_code, cfg.session_ttl_seconds)
+    return resp
+
+
+@bp.route("/test-room/open-tv", methods=["POST"])
+def open_fixed_test_tv():
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    cfg = current_app.config["APP_CONFIG"]
+    with session_scope() as db:
+        info = open_fixed_test_room_tv_session(db, cfg)
+        code = info["code"]
+        tv_token = info["tv_token"]
+    resp = redirect(url_for("rooms.tv_view", code=code))
+    set_secure_cookie(resp, tv_cookie_name(code), tv_token, cfg.session_ttl_seconds)
+    return resp
+
+
+@bp.route("/test-room/reset", methods=["POST"])
+def reset_fixed_test():
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    cfg = current_app.config["APP_CONFIG"]
+    with session_scope() as db:
+        info = reset_fixed_test_room(db, cfg)
+        room = info["room"]
+        socketio = current_app.config.get("SOCKETIO")
+        if socketio:
+            broadcast_to_room(
+                socketio,
+                room.id,
+                "room_snapshot",
+                build_room_snapshot(db, room, None),
+            )
     return redirect(url_for("platform_admin.dashboard"))
 
 

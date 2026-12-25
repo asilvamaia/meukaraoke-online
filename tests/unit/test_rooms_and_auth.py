@@ -246,3 +246,70 @@ def test_lay_user_usability_elements_in_room_and_tv(app):
     tv_html = tv_page.data.decode("utf-8")
     assert 'id="btn-activate-tv"' in tv_html
     assert "autofocus" in tv_html
+
+
+def test_fixed_test_room_in_platform_admin_and_never_expires(app):
+    import datetime
+    import re
+    from sqlalchemy import select
+    from pikaraoke.db import session_scope
+    from pikaraoke.models import Room, utcnow
+    from pikaraoke.services.room_service import (
+        cleanup_expired_rooms,
+        derive_fixed_test_host_code,
+        derive_fixed_test_tv_pin,
+    )
+
+    cfg = app.config["APP_CONFIG"]
+    anon = app.test_client()
+    assert anon.post("/plataforma/test-room/open-host").status_code == 401
+    assert anon.post("/plataforma/test-room/open-tv").status_code == 401
+    assert anon.post("/plataforma/test-room/reset").status_code == 401
+
+    adm = app.test_client()
+    res = adm.post("/plataforma/login", data={"password": "SuperStrongTestPassword!123"}, follow_redirects=True)
+    assert res.status_code == 200
+    html = res.data.decode("utf-8")
+    expected_host_code = derive_fixed_test_host_code(cfg)
+    expected_tv_pin = derive_fixed_test_tv_pin(cfg)
+    assert 'id="sala-testes"' in html
+    assert cfg.fixed_test_room_code in html
+    assert expected_host_code in html
+    assert expected_tv_pin in html
+    assert "Nunca expira" in html
+
+    m = re.search(r'name="csrf_token"\s+value="([^"]+)"', html)
+    assert m, "CSRF token should be present on platform dashboard"
+    csrf = m.group(1)
+
+    # CSRF protection enforced
+    assert adm.post("/plataforma/test-room/open-host").status_code == 403
+
+    # 1-click open as host
+    open_host = adm.post("/plataforma/test-room/open-host", data={"csrf_token": csrf}, follow_redirects=False)
+    assert open_host.status_code == 302 and f"/festa/{cfg.fixed_test_room_code}" in open_host.headers["Location"]
+    host_page = adm.get(f"/festa/{cfg.fixed_test_room_code}")
+    assert host_page.status_code == 200 and b"host-quickstart-card" in host_page.data
+
+    # 1-click open TV
+    open_tv = adm.post("/plataforma/test-room/open-tv", data={"csrf_token": csrf}, follow_redirects=False)
+    assert open_tv.status_code == 302 and f"/tv/{cfg.fixed_test_room_code}" in open_tv.headers["Location"]
+    tv_page = adm.get(f"/tv/{cfg.fixed_test_room_code}")
+    assert tv_page.status_code == 200 and b"Iniciar Tela da TV" in tv_page.data
+
+    # Cleanup never expires or purges the fixed test room even if expires_at were in the past
+    with session_scope() as db:
+        room = db.execute(select(Room).where(Room.code == cfg.fixed_test_room_code)).scalar_one()
+        room.expires_at = utcnow() - datetime.timedelta(hours=5)
+        db.flush()
+        stats = cleanup_expired_rooms(db, cfg)
+        assert stats["expired_rooms"] == 0
+        db.refresh(room)
+        assert room.status == "active"
+
+    # Reset preserves fixed credentials
+    reset_resp = adm.post("/plataforma/test-room/reset", data={"csrf_token": csrf}, follow_redirects=True)
+    assert reset_resp.status_code == 200
+    reset_html = reset_resp.data.decode("utf-8")
+    assert expected_host_code in reset_html
+    assert expected_tv_pin in reset_html

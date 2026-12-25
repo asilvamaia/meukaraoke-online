@@ -268,6 +268,73 @@
       </div>
     </div>
 
+    {% if fixed_test_room %}
+    <!-- SALA FIXA DE TESTES (PERMANENTE) -->
+    <div id="sala-testes" class="box p-4 mb-4">
+      <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap mb-3" style="gap: 0.5rem;">
+        <div class="is-flex is-align-items-center" style="gap: 0.5rem;">
+          <h2 class="title is-5 mb-0"><i class="ph ph-flask mr-1 has-text-info"></i> Sala Fixa de Testes</h2>
+          <span class="tag is-success is-light is-small has-text-weight-bold">🔒 Permanente (nunca expira)</span>
+        </div>
+        <div class="buttons are-small mb-0">
+          <form method="post" action="{{ url_for('platform_admin.open_fixed_test_host') }}" target="_blank" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="button is-warning has-text-weight-bold">
+              <span class="icon"><i class="ph ph-crown"></i></span>
+              <span>Entrar como Anfitrião</span>
+            </button>
+          </form>
+          <form method="post" action="{{ url_for('platform_admin.open_fixed_test_tv') }}" target="_blank" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="button is-info has-text-weight-bold">
+              <span class="icon"><i class="ph ph-television"></i></span>
+              <span>Abrir Tela da TV</span>
+            </button>
+          </form>
+          <form method="post" action="{{ url_for('platform_admin.reset_fixed_test') }}" class="js-confirm-form" data-confirm="Limpar fila, histórico e convidados extras da Sala Fixa de Testes? Os códigos fixos serão mantidos." style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="button is-light">
+              <span class="icon"><i class="ph ph-broom"></i></span>
+              <span>Limpar fila/histórico</span>
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <div class="columns is-multiline mb-0">
+        <div class="column is-4-desktop is-6-tablet">
+          <div class="pa-subcard">
+            <p class="is-size-7 pa-muted mb-1">Código da Festa (fixo)</p>
+            <p class="title is-4 mko-code-badge mb-0">{{ fixed_test_room.code }}</p>
+          </div>
+        </div>
+        <div class="column is-4-desktop is-6-tablet">
+          <div class="pa-subcard">
+            <p class="is-size-7 pa-muted mb-1">PIN da TV (fixo)</p>
+            <p class="title is-4 mko-code-badge mb-0">{{ fixed_test_room.tv_pin }}</p>
+          </div>
+        </div>
+        <div class="column is-4-desktop is-12-tablet">
+          <div class="pa-subcard">
+            <p class="is-size-7 pa-muted mb-1">Código de Anfitrião (fixo)</p>
+            <p class="title is-4 mko-code-badge mb-0">{{ fixed_test_room.host_code }}</p>
+          </div>
+        </div>
+        <div class="column is-12 pt-1">
+          <p class="is-size-7 mb-1">
+            <strong>Link Convidado:</strong>
+            <a href="{{ fixed_test_room.join_url }}" target="_blank" rel="noopener"><code>{{ fixed_test_room.join_url }}</code></a>
+            &bull;
+            <strong>Conectar TV:</strong>
+            <a href="{{ fixed_test_room.tv_connect_url }}" target="_blank" rel="noopener"><code>{{ fixed_test_room.tv_connect_url }}</code></a>
+            &bull;
+            <span class="pa-muted">{{ fixed_test_room.participants_count }} participante(s) &bull; {{ fixed_test_room.queue_count }} na fila</span>
+          </p>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
     <!-- CATÁLOGO MUSICAL -->
     <div id="catalogo" class="box p-4 mb-4">
       <div class="is-flex is-justify-content-space-between is-align-items-center mb-3 is-flex-wrap-wrap" style="gap: 0.5rem;">
@@ -543,15 +610,23 @@
               </td>
               <td>
                 <button type="button" class="button is-ghost is-small p-0 has-text-weight-semibold js-room-details-btn" data-url="{{ url_for('platform_admin.room_details', room_id=r.id) }}" title="Ver participantes, músicas e inatividade">{{ r.name }}</button>
+                {% if r.is_fixed_test %}<span class="tag is-info is-light is-small ml-1">🔒 Fixa</span>{% endif %}
               </td>
               <td>{{ r.created_at }}</td>
               <td>{{ r.last_activity }}</td>
               <td>{{ r.expires_at }}</td>
               <td>
+                {% if r.is_fixed_test %}
+                <form method="post" action="{{ url_for('platform_admin.reset_fixed_test') }}" class="js-confirm-form" data-confirm="Limpar fila, histórico e convidados extras da Sala Fixa de Testes?">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <button type="submit" class="button is-small is-info is-light">Resetar</button>
+                </form>
+                {% else %}
                 <form method="post" action="{{ url_for('platform_admin.terminate_room', room_id=r.id) }}" class="js-confirm-form" data-confirm="Encerrar esta sala?">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                   <button type="submit" class="button is-small is-danger is-light">Encerrar</button>
                 </form>
+                {% endif %}
               </td>
             </tr>
             {% endfor %}

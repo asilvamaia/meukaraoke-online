@@ -83,6 +83,8 @@ class Config:
     search_negative_cache_minutes: int = 30
     catalog_default_song_duration_s: int = 220
     data_retention_days: int = 90
+    fixed_test_room_code: str = "TESTE1"
+    fixed_test_room_name: str = "Sala Fixa de Testes"
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -164,4 +166,10 @@ class Config:
             search_negative_cache_minutes=max(1, min(1440, _env_int("SEARCH_NEGATIVE_CACHE_MINUTES", 30))),
             catalog_default_song_duration_s=max(60, min(600, _env_int("CATALOG_DEFAULT_SONG_DURATION_S", 220))),
             data_retention_days=max(7, min(365, _env_int("DATA_RETENTION_DAYS", 90))),
+            fixed_test_room_code=(
+                "".join(ch for ch in os.environ.get("FIXED_TEST_ROOM_CODE", "TESTE1").upper() if ch.isalnum())[:12]
+                or "TESTE1"
+            ),
+            fixed_test_room_name=os.environ.get("FIXED_TEST_ROOM_NAME", "Sala Fixa de Testes").strip()[:80]
+            or "Sala Fixa de Testes",
         )

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import datetime
+import hashlib
+import hmac
 import logging
 from typing import Any
 
@@ -61,10 +63,216 @@ def _unique_room_code(db: Session) -> str:
     return generate_room_code(8)
 
 
+FIXED_TEST_ROOM_TTL_DAYS = 3650
+_FIXED_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+
+
+def is_fixed_test_room(room_or_code: Room | str | None, cfg: Config) -> bool:
+    if room_or_code is None:
+        return False
+    code = room_or_code.code if isinstance(room_or_code, Room) else str(room_or_code)
+    fixed_code = sanitize_room_code(cfg.fixed_test_room_code)
+    return bool(fixed_code and sanitize_room_code(code) == fixed_code)
+
+
+def derive_fixed_test_host_code(cfg: Config) -> str:
+    """Deterministic XXXX-XXXX host recovery code for the permanent test room."""
+    fixed_code = sanitize_room_code(cfg.fixed_test_room_code) or "TESTE1"
+    digest = hmac.new(
+        cfg.secret_key.encode("utf-8"),
+        f"mko-fixed-test-host:{fixed_code}".encode("utf-8"),
+        hashlib.sha256,
+    ).digest()
+    chars = [_FIXED_CODE_ALPHABET[b % len(_FIXED_CODE_ALPHABET)] for b in digest[:8]]
+    return f"{''.join(chars[:4])}-{''.join(chars[4:])}"
+
+
+def derive_fixed_test_tv_pin(cfg: Config) -> str:
+    """Deterministic 6-digit TV pairing PIN for the permanent test room."""
+    fixed_code = sanitize_room_code(cfg.fixed_test_room_code) or "TESTE1"
+    digest = hmac.new(
+        cfg.secret_key.encode("utf-8"),
+        f"mko-fixed-test-tv-pin:{fixed_code}".encode("utf-8"),
+        hashlib.sha256,
+    ).digest()
+    return "".join(str(b % 10) for b in digest[:6])
+
+
+def ensure_fixed_test_room(db: Session, cfg: Config) -> dict[str, Any]:
+    """Ensure the permanent fixed test room exists, is active, and never expires."""
+    fixed_code = sanitize_room_code(cfg.fixed_test_room_code) or "TESTE1"
+    fixed_name = sanitize_text(cfg.fixed_test_room_name, 80) or "Sala Fixa de Testes"
+    host_code = derive_fixed_test_host_code(cfg)
+    tv_pin = derive_fixed_test_tv_pin(cfg)
+    now = utcnow()
+    far_future = now + datetime.timedelta(days=FIXED_TEST_ROOM_TTL_DAYS)
+
+    room = db.execute(select(Room).where(Room.code == fixed_code)).scalar_one_or_none()
+    if room is None:
+        room = Room(
+            code=fixed_code,
+            name=fixed_name,
+            admin_token_hash=hash_token(host_code),
+            tv_pairing_code_hash=hash_token(tv_pin),
+            tv_pairing_code_display=tv_pin,
+            status="active",
+            is_locked=False,
+            created_at=now,
+            last_activity_at=now,
+            expires_at=far_future,
+        )
+        db.add(room)
+        db.flush()
+    else:
+        changed = False
+        if room.status != "active":
+            room.status = "active"
+            room.closed_at = None
+            changed = True
+        if room.expires_at < now + datetime.timedelta(days=30):
+            room.expires_at = far_future
+            changed = True
+        if not verify_token_hash(host_code, room.admin_token_hash):
+            room.admin_token_hash = hash_token(host_code)
+            changed = True
+        if room.tv_pairing_code_display != tv_pin or not verify_token_hash(tv_pin, room.tv_pairing_code_hash):
+            room.tv_pairing_code_display = tv_pin
+            room.tv_pairing_code_hash = hash_token(tv_pin)
+            changed = True
+        if changed:
+            db.flush()
+
+    # Ensure host participant, PlaybackState, and RoomPreference exist
+    host = db.get(Participant, room.host_participant_id) if room.host_participant_id else None
+    if host is None or host.room_id != room.id:
+        host = (
+            db.execute(
+                select(Participant)
+                .where(Participant.room_id == room.id, Participant.role == "host")
+                .order_by(Participant.joined_at.asc())
+            )
+            .scalars()
+            .first()
+        )
+    if host is None:
+        host = Participant(
+            room_id=room.id,
+            nickname="Admin (Testes)",
+            role="host",
+            joined_at=now,
+            last_seen_at=now,
+        )
+        db.add(host)
+        db.flush()
+    if room.host_participant_id != host.id:
+        room.host_participant_id = host.id
+        db.flush()
+
+    if db.execute(select(PlaybackState).where(PlaybackState.room_id == room.id)).scalar_one_or_none() is None:
+        db.add(PlaybackState(room_id=room.id, updated_at=now))
+    if db.execute(select(RoomPreference).where(RoomPreference.room_id == room.id)).scalar_one_or_none() is None:
+        db.add(RoomPreference(room_id=room.id))
+    db.flush()
+
+    return {
+        "room": room,
+        "host": host,
+        "code": room.code,
+        "name": room.name,
+        "tv_pin": tv_pin,
+        "host_code": host_code,
+    }
+
+
+def open_fixed_test_room_host_session(db: Session, cfg: Config) -> dict[str, Any]:
+    """Create a fresh host session cookie for 1-click access to the fixed test room."""
+    info = ensure_fixed_test_room(db, cfg)
+    room: Room = info["room"]
+    host: Participant = info["host"]
+    now = utcnow()
+    host.last_seen_at = now
+    raw_session_token = generate_token(32)
+    sess = ParticipantSession(
+        participant_id=host.id,
+        room_id=room.id,
+        token_hash=hash_token(raw_session_token),
+        csrf_token=generate_token(24),
+        created_at=now,
+        last_seen_at=now,
+        expires_at=now + datetime.timedelta(seconds=cfg.session_ttl_seconds),
+    )
+    db.add(sess)
+    touch_room(room, cfg)
+    db.flush()
+    return {
+        **info,
+        "session_token": raw_session_token,
+    }
+
+
+def open_fixed_test_room_tv_session(db: Session, cfg: Config) -> dict[str, Any]:
+    """Pair a TV device for 1-click access to the fixed test room TV view."""
+    info = ensure_fixed_test_room(db, cfg)
+    room: Room = info["room"]
+    device, raw_tv_token = pair_tv_device(db, room, info["tv_pin"], label="TV Testes (Plataforma)")
+    return {
+        **info,
+        "device": device,
+        "tv_token": raw_tv_token,
+    }
+
+
+def reset_fixed_test_room(db: Session, cfg: Config) -> dict[str, Any]:
+    """Clear queue, history, votes, playback, and extra guests while preserving fixed credentials."""
+    info = ensure_fixed_test_room(db, cfg)
+    room: Room = info["room"]
+    host: Participant = info["host"]
+    now = utcnow()
+
+    db.query(QueueItem).filter(QueueItem.room_id == room.id).delete(synchronize_session=False)
+    db.query(PlayHistory).filter(PlayHistory.room_id == room.id).delete(synchronize_session=False)
+    db.query(Vote).filter(Vote.room_id == room.id).delete(synchronize_session=False)
+    db.query(Favorite).filter(
+        Favorite.room_id == room.id,
+        Favorite.participant_id != host.id,
+    ).delete(synchronize_session=False)
+    db.query(ParticipantSession).filter(
+        ParticipantSession.room_id == room.id,
+        ParticipantSession.participant_id != host.id,
+    ).delete(synchronize_session=False)
+    db.query(Participant).filter(
+        Participant.room_id == room.id,
+        Participant.id != host.id,
+    ).delete(synchronize_session=False)
+
+    pb = db.execute(select(PlaybackState).where(PlaybackState.room_id == room.id)).scalar_one_or_none()
+    if pb is not None:
+        pb.current_queue_item_id = None
+        pb.playback_id = None
+        pb.video_id = None
+        pb.title = None
+        pb.singer_name = None
+        pb.duet_partner_name = None
+        pb.duration_seconds = None
+        pb.position_seconds = 0.0
+        pb.is_playing = False
+        pb.is_paused = False
+        pb.voting_open = False
+        pb.updated_at = now
+
+    room.is_locked = False
+    touch_room(room, cfg)
+    db.flush()
+    return info
+
+
 def touch_room(room: Room, cfg: Config) -> None:
     now = utcnow()
     room.last_activity_at = now
-    room.expires_at = now + datetime.timedelta(seconds=cfg.room_idle_timeout)
+    if is_fixed_test_room(room, cfg):
+        room.expires_at = now + datetime.timedelta(days=FIXED_TEST_ROOM_TTL_DAYS)
+    else:
+        room.expires_at = now + datetime.timedelta(seconds=cfg.room_idle_timeout)
 
 
 def create_room(
@@ -388,8 +596,15 @@ def close_room(db: Session, room: Room) -> None:
 def cleanup_expired_rooms(db: Session, cfg: Config) -> dict[str, int]:
     """Expire idle rooms, revoke expired sessions, and purge old closed rooms."""
     now = utcnow()
+    fixed_code = sanitize_room_code(cfg.fixed_test_room_code)
     expired_rooms = (
-        db.execute(select(Room).where(Room.status == "active", Room.expires_at <= now))
+        db.execute(
+            select(Room).where(
+                Room.status == "active",
+                Room.expires_at <= now,
+                Room.code != fixed_code,
+            )
+        )
         .scalars()
         .all()
     )
@@ -410,6 +625,7 @@ def cleanup_expired_rooms(db: Session, cfg: Config) -> dict[str, int]:
                 Room.status.in_(["closed", "expired"]),
                 Room.closed_at.is_not(None),
                 Room.closed_at <= retention_cutoff,
+                Room.code != fixed_code,
             )
         )
         .scalars()
