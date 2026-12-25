@@ -113,11 +113,26 @@ def test_alerts_deduplication_and_reopen_after_resolve(app):
 
 def test_search_telemetry_and_unmet_demand_anti_manipulation(app):
     with app.app_context(), session_scope() as db:
+        # Autocomplete, matches (including external results) and upstream errors
+        # are telemetry, but none represents a confirmed miss.
+        for partial, local, total, error in [
+            (True, 0, 0, False), (False, 1, 1, False),
+            (False, 0, 1, False), (False, 0, 0, True),
+        ]:
+            record_search_telemetry(
+                db, raw_query="Consulta controle", room_id="room-alpha",
+                local_results_count=local, total_results_count=total,
+                source="catalog_local" if partial or local else "youtube_api",
+                external_called=not partial and not local, response_ms=5,
+                had_error=error, track_unmet_demand=not partial,
+            )
+            assert db.query(UnmetDemand).filter_by(normalized_query="consulta controle").count() == 0
         # Same room repeats the same missing song 10 times
         for _ in range(10):
             record_search_telemetry(
                 db,
                 raw_query="Música Rara Teste",
+                track_unmet_demand=True,
                 room_id="room-alpha",
                 local_results_count=0,
                 source="catalog_local",
@@ -129,6 +144,7 @@ def test_search_telemetry_and_unmet_demand_anti_manipulation(app):
             record_search_telemetry(
                 db,
                 raw_query="Música Popular Teste",
+                track_unmet_demand=True,
                 room_id=rid,
                 local_results_count=0,
                 source="catalog_local",

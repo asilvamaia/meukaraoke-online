@@ -131,7 +131,15 @@ def test_multiple_versions_and_deduplication(app):
         assert ev["versions_count"] >= 3
 
 
-def test_external_search_and_quota_exhaustion(app):
+def test_external_search_and_quota_exhaustion(app, client):
+    from pikaraoke.models import Room, ParticipantSession
+
+    created = client.post("/criar", data={"room_name": "Teste local", "host_nickname": "Ana"})
+    assert created.status_code in (302, 303)
+    with session_scope() as db:
+        room = db.query(Room).one()
+        code = room.code
+        csrf = db.query(ParticipantSession).filter_by(room_id=room.id).one().csrf_token
     cfg = app.config["APP_CONFIG"]
     cfg.youtube_api_key = "MOCK_YT_KEY"
     cfg.youtube_search_daily_limit = 1
@@ -167,9 +175,24 @@ def test_external_search_and_quota_exhaustion(app):
             assert res2["source"] == "quota_exhausted"
             assert res2["quota_warning"]
 
+            assert db.query(SongVersion).filter_by(youtube_video_id="extVid00001").count() == 0
+            assert mock_get.call_count == 2
+
+        # Enqueue uses metadata validation, independently of the search budget.
+        mock_get.side_effect = None
+        mock_get.return_value = _mock_response(videos_payload)
+        response = client.post(
+            f"/api/rooms/{code}/queue",
+            headers={"X-CSRF-Token": csrf}, json={"video_id": "extVid00001"},
+        )
+        assert response.status_code == 201, response.get_data(as_text=True)[:300]
+        mock_get.reset_mock()
+        with session_scope() as db:
+            assert db.query(SongVersion).filter_by(youtube_video_id="extVid00001").count() == 1
             # Local catalog STILL works even when search quota is exhausted!
             local = search_catalog(db, "Garcom")
             assert any(s["video_id"] == "extVid00001" for s in local["results"])
+            mock_get.assert_not_called()
 
 
 def test_batch_validation_removed_private_unembeddable_regional_and_api_down(app):
