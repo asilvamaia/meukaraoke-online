@@ -59,6 +59,22 @@
       <div class="column is-3-desktop is-6-mobile"><div class="rt-stat"><p class="is-size-7">Reações &amp; Votos</p><p class="title is-3 mb-0">{{ summary.reactions_count + summary.votes_count }}</p></div></div>
     </div>
 
+    {% if summary.top_singers and not hide_participants %}
+    <div class="box p-4 mb-4">
+      <h2 class="title is-5 mb-3">🏆 Ranking — Quem Mais Cantou</h2>
+      {% set medals = ['🥇', '🥈', '🥉'] %}
+      {% for item in summary.top_singers %}
+      <div class="is-flex is-justify-content-space-between is-align-items-center py-2" style="border-bottom: 1px solid rgba(104, 40, 171, 0.14);">
+        <div>
+          <span class="mr-2">{{ medals[loop.index0] if loop.index0 < 3 else ('#' ~ loop.index) }}</span>
+          <strong>{{ item.singer }}</strong>
+        </div>
+        <span class="tag is-primary is-light has-text-weight-bold">{{ item.count }} música(s)</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
     {% if summary.awards and not hide_participants %}
     <div class="box p-4 mb-4">
       <h2 class="title is-5 mb-3">Destaques da Noite</h2>
@@ -129,6 +145,11 @@
     var fmtSel = document.getElementById("rt-format");
     var hideChk = document.getElementById("rt-hide-names");
 
+    function trunc(str, max) {
+      var s = String(str || "").trim();
+      return s.length > max ? s.slice(0, max - 1) + "…" : s;
+    }
+
     function drawCard() {
       var parts = fmtSel.value.split("x");
       var W = parseInt(parts[0], 10);
@@ -136,6 +157,8 @@
       canvas.width = W;
       canvas.height = H;
       var hide = hideChk.checked;
+      var isSquare = H <= 1100;
+      var isStory = H >= 1800;
 
       // Brand background (cream + lilac + violet + yellow accents)
       var bg = ctx.createLinearGradient(0, 0, W, H);
@@ -146,80 +169,197 @@
       ctx.fillRect(0, 0, W, H);
 
       // Decorative circles
-      ctx.fillStyle = "rgba(255, 225, 109, 0.38)";
-      ctx.beginPath(); ctx.arc(W * 0.9, H * 0.1, W * 0.24, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "rgba(255, 199, 216, 0.38)";
-      ctx.beginPath(); ctx.arc(W * 0.1, H * 0.88, W * 0.26, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255, 225, 109, 0.36)";
+      ctx.beginPath(); ctx.arc(W * 0.92, H * 0.08, W * 0.22, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(255, 199, 216, 0.36)";
+      ctx.beginPath(); ctx.arc(W * 0.08, H * 0.9, W * 0.24, 0, Math.PI * 2); ctx.fill();
 
       // Header pill
+      var curY = isSquare ? 44 : 74;
       ctx.fillStyle = "#6828ab";
-      ctx.beginPath(); ctx.roundRect(W * 0.22, H * 0.08, W * 0.56, 68, 34); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(W * 0.22, curY, W * 0.56, 56, 28); ctx.fill();
       ctx.fillStyle = "#ffe16d";
-      ctx.font = "800 32px 'Bricolage Grotesque', sans-serif";
+      ctx.font = "800 28px 'Bricolage Grotesque', sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("RETROSPECTIVA DA FESTA", W / 2, H * 0.08 + 45);
+      ctx.fillText("RETROSPECTIVA DA FESTA", W / 2, curY + 38);
 
-      // Room title
+      // Room title & subtitle
+      curY += isSquare ? 114 : 132;
       ctx.fillStyle = "#29193f";
-      ctx.font = "800 72px 'Bricolage Grotesque', sans-serif";
-      ctx.fillText(String(SUMMARY.room_name || "Nossa Festa").slice(0, 26), W / 2, H * 0.22);
-      ctx.font = "600 34px 'DM Sans', sans-serif";
+      ctx.font = "800 " + (isSquare ? "58" : "68") + "px 'Bricolage Grotesque', sans-serif";
+      ctx.fillText(trunc(SUMMARY.room_name || "Nossa Festa", 24), W / 2, curY);
+      curY += 44;
+      ctx.font = "600 30px 'DM Sans', sans-serif";
       ctx.fillStyle = "#5d4a73";
-      ctx.fillText((SUMMARY.date || "") + " • " + (SUMMARY.duration_min || 0) + " min", W / 2, H * 0.265);
+      ctx.fillText((SUMMARY.date || "") + " • " + (SUMMARY.duration_min || 0) + " min de festa", W / 2, curY);
 
-      // KPI grid
+      // Compact 4-in-1 KPI Strip (frees up rich vertical space for rankings & highlights!)
+      curY += isSquare ? 34 : 46;
       var stats = [
-        { lbl: "PARTICIPANTES", val: String(SUMMARY.participants_count || 0) },
+        { lbl: "CANTORES", val: String(SUMMARY.participants_count || 0) },
         { lbl: "MÚSICAS", val: String(SUMMARY.completed_count || 0) },
         { lbl: "DUETOS", val: String(SUMMARY.duets_count || 0) },
         { lbl: "REAÇÕES", val: String((SUMMARY.reactions_count || 0) + (SUMMARY.votes_count || 0)) }
       ];
-      var boxW = W * 0.4;
-      var boxH = 175;
-      var startY = H * 0.32;
+      var padX = 64;
+      var gapX = 18;
+      var kpiW = (W - padX * 2 - gapX * 3) / 4;
+      var kpiH = isSquare ? 118 : 132;
       stats.forEach(function (st, idx) {
-        var col = idx % 2;
-        var row = Math.floor(idx / 2);
-        var x = W * 0.08 + col * (boxW + W * 0.04);
-        var y = startY + row * (boxH + 34);
+        var x = padX + idx * (kpiW + gapX);
         ctx.fillStyle = "#ffffff";
         ctx.strokeStyle = "#29193f";
-        ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.roundRect(x, y, boxW, boxH, 26); ctx.fill(); ctx.stroke();
+        ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.roundRect(x, curY, kpiW, kpiH, 22); ctx.fill(); ctx.stroke();
         ctx.fillStyle = "#6828ab";
-        ctx.font = "800 68px 'Bricolage Grotesque', sans-serif";
-        ctx.fillText(st.val, x + boxW / 2, y + 96);
+        ctx.font = "800 " + (isSquare ? "48" : "54") + "px 'Bricolage Grotesque', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(st.val, x + kpiW / 2, curY + (isSquare ? 64 : 72));
         ctx.fillStyle = "#5d4a73";
-        ctx.font = "700 24px 'DM Sans', sans-serif";
-        ctx.fillText(st.lbl, x + boxW / 2, y + 142);
+        ctx.font = "700 20px 'DM Sans', sans-serif";
+        ctx.fillText(st.lbl, x + kpiW / 2, curY + (isSquare ? 98 : 108));
       });
+      curY += kpiH + (isSquare ? 34 : 46);
 
-      // Awards (optional, hidden if hide_participants is checked)
-      var curY = startY + 2 * (boxH + 34) + 56;
-      if (!hide && SUMMARY.awards && SUMMARY.awards.length) {
+      var footerTop = H - (isSquare ? 116 : 145);
+
+      // Section 1: 🏆 Ranking de Quem Mais Cantou (when names are visible)
+      var singers = (!hide && Array.isArray(SUMMARY.top_singers)) ? SUMMARY.top_singers : [];
+      if (singers.length) {
+        var maxSingers = isStory ? 5 : (isSquare ? 3 : 4);
+        var shownSingers = singers.slice(0, maxSingers);
+        var topCnt = Math.max(1, shownSingers[0].count || 1);
+        var medals = ["🥇", "🥈", "🥉", "4º", "5º"];
+        var rowH = isStory ? 84 : (isSquare ? 68 : 74);
+        var panelH = 68 + shownSingers.length * (rowH + 12) + 18;
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.strokeStyle = "#29193f";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.roundRect(padX, curY, W - padX * 2, panelH, 26); ctx.fill(); ctx.stroke();
+
         ctx.fillStyle = "#29193f";
-        ctx.font = "800 40px 'Bricolage Grotesque', sans-serif";
-        ctx.fillText("DESTAQUES DA NOITE", W / 2, curY);
-        curY += 36;
-        SUMMARY.awards.slice(0, 3).forEach(function (a) {
-          ctx.fillStyle = "#ffe16d";
-          ctx.strokeStyle = "#29193f";
-          ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.roundRect(W * 0.08, curY, W * 0.84, 108, 22); ctx.fill(); ctx.stroke();
+        ctx.font = "800 32px 'Bricolage Grotesque', sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText("🏆 RANKING — QUEM MAIS CANTOU", padX + 28, curY + 46);
+
+        var rowY = curY + 68;
+        shownSingers.forEach(function (item, idx) {
+          var barMaxW = W - padX * 2 - 56;
+          var ratio = Math.max(0.18, (item.count || 0) / topCnt);
+          // Background bar
+          ctx.fillStyle = "#f2e7ff";
+          ctx.beginPath(); ctx.roundRect(padX + 28, rowY, barMaxW, rowH, 16); ctx.fill();
+          // Proportional accent fill
+          ctx.fillStyle = idx === 0 ? "rgba(255, 225, 109, 0.72)" : "rgba(185, 138, 247, 0.34)";
+          ctx.beginPath(); ctx.roundRect(padX + 28, rowY, barMaxW * ratio, rowH, 16); ctx.fill();
+          ctx.strokeStyle = idx === 0 ? "#29193f" : "rgba(41, 25, 63, 0.25)";
+          ctx.lineWidth = idx === 0 ? 2.5 : 1.5;
+          ctx.beginPath(); ctx.roundRect(padX + 28, rowY, barMaxW, rowH, 16); ctx.stroke();
+
           ctx.fillStyle = "#29193f";
-          ctx.font = "800 32px 'DM Sans', sans-serif";
-          ctx.fillText((a.badge || "🏆") + " " + a.title + ": " + a.winner, W / 2, curY + 64);
-          curY += 126;
+          ctx.font = "800 " + (isSquare ? "28" : "32") + "px 'DM Sans', sans-serif";
+          ctx.textAlign = "left";
+          ctx.fillText(medals[idx] + "  " + trunc(item.singer, 22), padX + 48, rowY + rowH * 0.63);
+
+          ctx.fillStyle = "#6828ab";
+          ctx.font = "800 " + (isSquare ? "26" : "30") + "px 'Bricolage Grotesque', sans-serif";
+          ctx.textAlign = "right";
+          var lblCnt = item.count === 1 ? "1 música" : (item.count + " músicas");
+          ctx.fillText(lblCnt, W - padX - 48, rowY + rowH * 0.63);
+          rowY += rowH + 12;
+        });
+        curY += panelH + (isSquare ? 26 : 36);
+      }
+
+      // Section 2: Side-by-side Highlight Cards (🔥 Mais Reações + ⭐ Melhor Nota)
+      var rxInfo = !hide ? SUMMARY.most_reactions : null;
+      var bestInfo = !hide ? SUMMARY.best_score : null;
+      if ((rxInfo || bestInfo) && curY + 190 < footerTop) {
+        var cardW = (W - padX * 2 - 24) / 2;
+        var cardH = isSquare ? 185 : 225;
+
+        // Card Left: 🔥 Mais Reações
+        ctx.fillStyle = "#ffe16d";
+        ctx.strokeStyle = "#29193f";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.roundRect(padX, curY, cardW, cardH, 24); ctx.fill(); ctx.stroke();
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#6828ab";
+        ctx.font = "800 24px 'Bricolage Grotesque', sans-serif";
+        ctx.fillText("🔥 MAIS REAÇÕES", padX + cardW / 2, curY + 46);
+        ctx.fillStyle = "#29193f";
+        ctx.font = "800 " + (isSquare ? "34" : "40") + "px 'Bricolage Grotesque', sans-serif";
+        ctx.fillText(rxInfo ? trunc(rxInfo.winner, 16) : "—", padX + cardW / 2, curY + (isSquare ? 102 : 116));
+        ctx.fillStyle = "#4d2f7a";
+        ctx.font = "700 24px 'DM Sans', sans-serif";
+        ctx.fillText(rxInfo ? (rxInfo.count + " reação(ões)") : "Sem reações ainda", padX + cardW / 2, curY + (isSquare ? 148 : 168));
+
+        // Card Right: ⭐ Melhor Nota
+        var rightX = padX + cardW + 24;
+        ctx.fillStyle = "#6828ab";
+        ctx.strokeStyle = "#29193f";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.roundRect(rightX, curY, cardW, cardH, 24); ctx.fill(); ctx.stroke();
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ffe16d";
+        ctx.font = "800 24px 'Bricolage Grotesque', sans-serif";
+        ctx.fillText("⭐ MELHOR NOTA", rightX + cardW / 2, curY + 46);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "800 " + (isSquare ? "34" : "40") + "px 'Bricolage Grotesque', sans-serif";
+        ctx.fillText(bestInfo ? trunc(bestInfo.winner, 16) : "—", rightX + cardW / 2, curY + (isSquare ? 98 : 110));
+        ctx.fillStyle = "#ffe16d";
+        ctx.font = "800 " + (isSquare ? "30" : "36") + "px 'Bricolage Grotesque', sans-serif";
+        ctx.fillText(bestInfo ? bestInfo.score_label : "—", rightX + cardW / 2, curY + (isSquare ? 138 : 158));
+        if (bestInfo && bestInfo.song && !isSquare) {
+          ctx.fillStyle = "rgba(255, 250, 245, 0.88)";
+          ctx.font = "600 20px 'DM Sans', sans-serif";
+          ctx.fillText(trunc(bestInfo.song, 28), rightX + cardW / 2, curY + 196);
+        }
+
+        curY += cardH + (isSquare ? 24 : 36);
+      }
+
+      // Section 3: 🎵 Músicas Mais Cantadas (fills Stories nicely & always works even when names are hidden!)
+      var topSongs = Array.isArray(SUMMARY.top_songs) ? SUMMARY.top_songs : [];
+      var remainingH = footerTop - curY;
+      if (topSongs.length && remainingH >= 210) {
+        var maxSongs = remainingH >= 360 ? 4 : (remainingH >= 280 ? 3 : 2);
+        var shownSongs = topSongs.slice(0, maxSongs);
+        var sRowH = 56;
+        var sPanelH = 68 + shownSongs.length * sRowH + 14;
+        ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+        ctx.strokeStyle = "#29193f";
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.roundRect(padX, curY, W - padX * 2, sPanelH, 24); ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = "#29193f";
+        ctx.font = "800 30px 'Bricolage Grotesque', sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText("🎵 MÚSICAS MAIS CANTADAS", padX + 28, curY + 46);
+
+        var sy = curY + 90;
+        shownSongs.forEach(function (ts, idx) {
+          ctx.fillStyle = "#29193f";
+          ctx.font = "700 26px 'DM Sans', sans-serif";
+          ctx.textAlign = "left";
+          ctx.fillText((idx + 1) + ". " + trunc(ts.title, 38), padX + 32, sy);
+          ctx.fillStyle = "#6828ab";
+          ctx.font = "800 24px 'Bricolage Grotesque', sans-serif";
+          ctx.textAlign = "right";
+          ctx.fillText((ts.count || 1) + "x", W - padX - 32, sy);
+          sy += sRowH;
         });
       }
 
       // Footer branding
+      ctx.textAlign = "center";
       ctx.fillStyle = "#29193f";
-      ctx.font = "800 42px 'Bricolage Grotesque', sans-serif";
-      ctx.fillText("Meu Karaokê", W / 2, H - 108);
+      ctx.font = "800 " + (isSquare ? "36" : "42") + "px 'Bricolage Grotesque', sans-serif";
+      ctx.fillText("🎤 Meu Karaokê", W / 2, H - (isSquare ? 64 : 88));
       ctx.fillStyle = "#6828ab";
-      ctx.font = "700 28px 'DM Sans', sans-serif";
-      ctx.fillText("meukaraoke.app.br", W / 2, H - 64);
+      ctx.font = "700 " + (isSquare ? "24" : "28") + "px 'DM Sans', sans-serif";
+      ctx.fillText("online.meukaraoke.app.br", W / 2, H - (isSquare ? 30 : 46));
     }
 
     drawCard();

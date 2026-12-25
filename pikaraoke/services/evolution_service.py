@@ -448,9 +448,16 @@ def build_room_retrospective(db: Session, room: Room, cfg: Config) -> RoomRetros
         .scalars()
         .all()
     )
-    reactions_count = db.execute(
-        select(func.count(Reaction.id)).where(Reaction.room_id == room.id)
-    ).scalar_one()
+    reactions = (
+        db.execute(
+            select(Reaction)
+            .where(Reaction.room_id == room.id)
+            .order_by(Reaction.created_at.asc())
+        )
+        .scalars()
+        .all()
+    )
+    reactions_count = len(reactions)
     votes_count = db.execute(
         select(func.count(Vote.id)).where(Vote.room_id == room.id)
     ).scalar_one()
@@ -467,6 +474,72 @@ def build_room_retrospective(db: Session, room: Room, cfg: Config) -> RoomRetros
         if " - " in (h.title or ""):
             artist_counts[h.title.split(" - ", 1)[0].strip()] += 1
 
+    # Attribute reactions to the singer on stage at that timestamp (fallback to top sender)
+    received_reactions: Counter[str] = Counter()
+    ordered_history = sorted(history, key=lambda h: h.played_at)
+    if ordered_history and reactions:
+        h_idx = 0
+        prev_end: datetime.datetime | None = None
+        for rx in reactions:
+            while h_idx < len(ordered_history) and ordered_history[h_idx].played_at < rx.created_at:
+                prev_end = ordered_history[h_idx].played_at
+                h_idx += 1
+            if h_idx < len(ordered_history):
+                target = ordered_history[h_idx]
+                window_start = max(
+                    prev_end or (target.played_at - datetime.timedelta(minutes=10)),
+                    target.played_at - datetime.timedelta(minutes=10),
+                )
+                if window_start <= rx.created_at <= target.played_at and target.singer_name:
+                    received_reactions[target.singer_name] += 1
+
+    most_reactions: dict[str, Any] | None = None
+    if received_reactions:
+        top_rx = received_reactions.most_common(1)[0][1]
+        rx_winners = sorted(k for k, v in received_reactions.items() if v == top_rx)
+        most_reactions = {
+            "winner": " & ".join(rx_winners),
+            "count": int(top_rx),
+            "mode": "received",
+            "detail": f"{top_rx} reação(ões) recebida(s) no palco",
+        }
+    else:
+        sent_reactions = Counter(r.sender_name for r in reactions if (r.sender_name or "").strip())
+        if sent_reactions:
+            top_rx = sent_reactions.most_common(1)[0][1]
+            rx_winners = sorted(k for k, v in sent_reactions.items() if v == top_rx)
+            most_reactions = {
+                "winner": " & ".join(rx_winners),
+                "count": int(top_rx),
+                "mode": "sent",
+                "detail": f"{top_rx} reação(ões) enviada(s)",
+            }
+
+    # Best score (audience rating preferred, fallback to karaoke fun_score)
+    best_score_info: dict[str, Any] | None = None
+    rated_any = [h for h in completed if h.audience_score is not None and h.vote_count >= 1]
+    if rated_any:
+        best_row = max(rated_any, key=lambda h: (h.audience_score or 0.0, h.vote_count))
+        score_val = float(best_row.audience_score or 0.0)
+        best_score_info = {
+            "winner": best_row.singer_name,
+            "score_label": f"{score_val:.1f}/10",
+            "song": best_row.title,
+            "source": "audience",
+            "detail": f"Nota da plateia {score_val:.1f}/10 — {best_row.title}",
+        }
+    else:
+        fun_rows = [h for h in completed if h.fun_score is not None]
+        if fun_rows:
+            best_row = max(fun_rows, key=lambda h: int(h.fun_score or 0))
+            best_score_info = {
+                "winner": best_row.singer_name,
+                "score_label": f"{int(best_row.fun_score or 0)} pts",
+                "song": best_row.title,
+                "source": "fun",
+                "detail": f"{int(best_row.fun_score or 0)} pontos — {best_row.title}",
+            }
+
     # Awards with transparent minimum thresholds & tie handling
     awards: list[dict[str, str]] = []
     if singer_counts:
@@ -480,6 +553,15 @@ def build_room_retrospective(db: Session, room: Room, cfg: Config) -> RoomRetros
                 "detail": f"{top_count} apresentação(ões) concluída(s)",
             }
         )
+    if most_reactions:
+        awards.append(
+            {
+                "badge": "🔥",
+                "title": "Mais Reações",
+                "winner": most_reactions["winner"],
+                "detail": most_reactions["detail"],
+            }
+        )
     rated = [h for h in completed if h.audience_score is not None and h.vote_count >= 2]
     if rated:
         best_score = max(h.audience_score for h in rated)  # type: ignore[type-var]
@@ -490,6 +572,15 @@ def build_room_retrospective(db: Session, room: Room, cfg: Config) -> RoomRetros
                 "title": "Melhor Avaliação da Plateia",
                 "winner": best_rows[0].singer_name,
                 "detail": f"Nota média {best_score}/10 — {best_rows[0].title}",
+            }
+        )
+    elif best_score_info:
+        awards.append(
+            {
+                "badge": "⭐",
+                "title": "Melhor Nota",
+                "winner": best_score_info["winner"],
+                "detail": best_score_info["detail"],
             }
         )
     if duets:
@@ -518,6 +609,9 @@ def build_room_retrospective(db: Session, room: Room, cfg: Config) -> RoomRetros
         "duets_count": len(duets),
         "votes_count": int(votes_count or 0),
         "reactions_count": int(reactions_count or 0),
+        "top_singers": [{"singer": s, "count": c} for s, c in singer_counts.most_common(5)],
+        "most_reactions": most_reactions,
+        "best_score": best_score_info,
         "top_songs": [{"title": t, "count": c} for t, c in song_counts.most_common(5)],
         "top_artists": [{"artist": a, "count": c} for a, c in artist_counts.most_common(5)],
         "awards": awards,

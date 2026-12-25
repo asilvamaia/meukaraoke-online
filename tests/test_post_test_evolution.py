@@ -237,9 +237,19 @@ def test_retrospective_readonly_and_expiry(client, app):
         db.add(r)
         db.flush()
         db.add(PlayHistory(room_id=r.id, video_id="abc12345678", title="Evidências", singer_name="Ana", end_reason="complete", vote_count=3, audience_score=9.5))
+        db.add(PlayHistory(room_id=r.id, video_id="abc12345679", title="Garçom", singer_name="Ana", end_reason="complete", fun_score=92))
         db.add(PlayHistory(room_id=r.id, video_id="def12345678", title="Tempo Perdido", singer_name="Bia", end_reason="skip"))
+        from pikaraoke.models import Reaction
+        db.add(Reaction(room_id=r.id, emoji="🔥", sender_name="Bia", created_at=utcnow() - datetime.timedelta(seconds=5)))
+        db.flush()
         retro = build_room_retrospective(db, r, cfg)
         tok = retro.share_token
+        summary = json.loads(retro.summary_json)
+        assert summary["top_singers"][0] == {"singer": "Ana", "count": 2}
+        assert summary["best_score"]["winner"] == "Ana"
+        assert summary["best_score"]["score_label"] == "9.5/10"
+        assert summary["most_reactions"]["winner"] == "Ana"
+        assert summary["most_reactions"]["count"] == 1
 
     res = client.get(f"/retrospectiva/{tok}")
     assert res.status_code == 200

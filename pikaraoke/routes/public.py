@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import io
 from pathlib import Path
 
@@ -408,8 +409,10 @@ def retrospective_view(token: str):
         hide_p = bool(retro.hide_participants)
         if hide_p:
             # Strip participant-identifying fields server-side so they never leak in JSON/script tags
-            summary.pop("awards", None)
-        exp_str = retro.expires_at.strftime("%d/%m/%Y %H:%M UTC")
+            for key in ("awards", "top_singers", "most_reactions", "best_score"):
+                summary.pop(key, None)
+        exp_brt = retro.expires_at - datetime.timedelta(hours=3)
+        exp_str = exp_brt.strftime("%d/%m/%Y %H:%M (UTC-3)")
     return render_template(
         "retrospective.html",
         site_title=APP_NAME,
