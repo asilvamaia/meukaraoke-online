@@ -136,7 +136,7 @@ class Config:
             catalog_validation_interval_hours=max(1, _env_int("CATALOG_VALIDATION_INTERVAL_HOURS", 24)),
             catalog_metadata_max_age_days=min(30, max(1, _env_int("CATALOG_METADATA_MAX_AGE_DAYS", 30))),
             catalog_auto_import_enabled=_env_bool("CATALOG_AUTO_IMPORT_ENABLED", True),
-            room_idle_timeout=_env_int("ROOM_IDLE_TIMEOUT", 6 * 3600),  # 6 hours default
+            room_idle_timeout=_env_int("ROOM_IDLE_TIMEOUT", 2 * 3600),  # 2 hours default
             room_retention_seconds=_env_int("ROOM_RETENTION_SECONDS", 48 * 3600),  # 48h
             max_room_participants=_env_int("MAX_ROOM_PARTICIPANTS", 120),
             max_queue_size=_env_int("MAX_QUEUE_SIZE", 100),
