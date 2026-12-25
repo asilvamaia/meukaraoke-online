@@ -23,3 +23,17 @@ def purge_batch(db, cfg, *, apply=False, limit=500):
                 model.id.in_(ids), expired
             ).delete(synchronize_session=False)
     return counts
+
+
+if __name__ == "__main__":
+    import os
+
+    from pikaraoke.config import Config
+    from pikaraoke.db import init_db, session_scope
+
+    if not os.getenv("DATABASE_URL", "").strip():
+        raise SystemExit("Defina DATABASE_URL para consultar a base desejada.")
+    config = Config.from_env()
+    init_db(config.database_url)
+    with session_scope() as session:
+        print(purge_batch(session, config, apply=False))
