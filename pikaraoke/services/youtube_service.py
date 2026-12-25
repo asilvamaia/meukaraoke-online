@@ -43,6 +43,82 @@ from pikaraoke.services.catalog_service import (
 YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
 ISO_DURATION_RE = re.compile(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
 
+_KARAOKE_POSITIVE_KEYWORDS = (
+    "karaok",
+    "playback",
+    "instrumental",
+    "sing along",
+    "sing-along",
+    "backing track",
+    "sem voz",
+    "no vocals",
+    "cantar junto",
+    "cante junto",
+    "okê",
+    "oke ",
+    " oke",
+    "versão violão",
+    "versao violao",
+)
+
+_NON_KARAOKE_TITLE_BLOCKLIST = (
+    "clipe oficial",
+    "vídeo clipe",
+    "video clipe",
+    "videoclipe",
+    "official video",
+    "official music video",
+    "official audio",
+    "áudio oficial",
+    "audio oficial",
+    "lyric video",
+    "vídeo letra",
+    "video letra",
+    "(letra)",
+    "[letra]",
+    "(lyrics)",
+    "[lyrics]",
+    "lyrics - letra",
+    "letra - lyrics",
+    "ao vivo",
+    "live at",
+    "dvd",
+    "react",
+    "reaction",
+    "entrevista",
+    "podcast",
+    "trailer",
+    "#short",
+)
+
+
+def is_likely_karaoke_video(
+    title: str,
+    channel: str = "",
+    description: str = "",
+    tags: list[str] | None = None,
+) -> bool:
+    """Distinguish real karaoke/playback videos from official clips, lyric videos, and Shorts.
+
+    Checks title first; if the title has no explicit karaoke signal and matches known
+    non-karaoke markers (official audio/clip, lyric video, etc.), rejects it.
+    Channels that omit 'karaoke' from their name still pass whenever karaoke/playback/
+    instrumental appears in the title, description, or video tags.
+    """
+    t = f" {(title or '').lower()} "
+    if any(kw in t for kw in _KARAOKE_POSITIVE_KEYWORDS):
+        return "#short" not in t
+    if any(blk in t for blk in _NON_KARAOKE_TITLE_BLOCKLIST):
+        return False
+    meta_text = " ".join(
+        [
+            f" {(channel or '').lower()} ",
+            " ".join(str(tag).lower() for tag in (tags or [])),
+            (description or "")[:800].lower(),
+        ]
+    )
+    return any(kw in meta_text for kw in _KARAOKE_POSITIVE_KEYWORDS)
+
 # Query deduplication cache for external search: {(q_lower, non_karaoke): (expires_at, [search_items])}
 _query_cache_lock = threading.Lock()
 _query_cache: dict[tuple[str, bool], tuple[float, list[dict[str, Any]]]] = {}
@@ -403,6 +479,13 @@ class YouTubeService:
                     dur_s = parse_iso8601_duration(content.get("duration"))
                     title = sanitize_text(snippet.get("title") or vid, 200)
                     channel = sanitize_text(snippet.get("channelTitle") or "", 140)
+                    description = str(snippet.get("description") or "")
+                    tags = snippet.get("tags") if isinstance(snippet.get("tags"), list) else []
+                    if not include_non_karaoke:
+                        if dur_s is not None and dur_s < 45:
+                            continue
+                        if not is_likely_karaoke_video(title, channel, description, tags):
+                            continue
                     vtype = detect_version_type(title)
                     items_by_id[vid] = {
                         "song_id": None,
@@ -424,14 +507,6 @@ class YouTubeService:
                 record_quota_usage(db, api_errors=1)
 
         valid_items = [items_by_id[vid] for vid in video_ids if vid in items_by_id]
-        if not include_non_karaoke:
-            # Exclude YouTube Shorts (< 45s or tagged #shorts) from karaoke searches
-            valid_items = [
-                it
-                for it in valid_items
-                if "#short" not in it["title"].lower()
-                and (it["duration_seconds"] is None or it["duration_seconds"] >= 45)
-            ]
         # Prefer standard karaoke track lengths (45s..12min) over hour-long compilations
         short_items = [
             it

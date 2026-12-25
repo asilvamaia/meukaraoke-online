@@ -500,3 +500,41 @@ def test_channel_popular_em_alta_import(app):
             vids = {v.youtube_video_id for v in db.query(SongVersion).all()}
             assert "chVidTop002" in vids and "chVidMid003" in vids
             assert "chVidLow001" not in vids
+
+
+def test_is_likely_karaoke_video_filters_official_clips_and_keeps_karaoke():
+    from pikaraoke.services.youtube_service import is_likely_karaoke_video
+
+    # Real karaoke / playback / instrumental must PASS
+    assert is_likely_karaoke_video(
+        "Karaoke AmarElo - Emicida ft. Majur & Pabllo Vittar", "Let's Sing Karaoke"
+    )
+    assert is_likely_karaoke_video(
+        "Emicida - AmarElo (Karaokê com Letra) | JamFlow", "JamFlow"
+    )
+    assert is_likely_karaoke_video(
+        "Emicida - AmarElo Part. Belchior [Instrumental]", "QuanChi Beats"
+    )
+    # Channel without "karaoke" in its name still passes via tags or description
+    assert is_likely_karaoke_video(
+        "Evidências - Chitãozinho e Xororó",
+        "Estúdio Musical Silva",
+        description="Versão playback sem voz para cantar em casa.",
+    )
+
+    # Official clips, audio oficial, lyric videos, and Shorts must be REJECTED
+    assert not is_likely_karaoke_video(
+        "Emicida - AmarElo part. Pabllo Vittar (Áudio oficial)", "Emicida"
+    )
+    assert not is_likely_karaoke_video(
+        "Emicida - AmarElo part. Pabllo Vittar (Lyric Video)", "Emicida"
+    )
+    assert not is_likely_karaoke_video(
+        "Emicida - AmarElo (Letra) part. Majur, Pabllo Vittar | MOOZA", "MOOZA"
+    )
+    assert not is_likely_karaoke_video(
+        "Rouge - Ragatanga (Vídeo Clipe Oficial) HD", "Canal Rouge"
+    )
+    assert not is_likely_karaoke_video(
+        "sonho de ser emici #shorts #karaoke", "GUSTAVO SILVA YT"
+    )

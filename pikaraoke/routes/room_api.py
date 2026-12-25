@@ -190,9 +190,10 @@ def api_search(code: str):
         )
         q_status = get_quota_status(db, cfg)
 
-        # 4. In "auto" mode (explicit Buscar/Enter submit), if local catalog has < 5 hits,
-        # automatically search YouTube using "<query> karaoke" (matching Meu Karaoke Desktop)
-        if source_mode == "auto" and q and len(cat_res["results"]) < 5:
+        # 4. In "auto" mode (explicit Buscar/Enter submit), only call YouTube automatically
+        # when the local catalog returned 0 matches (saves quota and prevents mixing non-karaoke
+        # results into already-curated local hits; user still has the explicit YouTube button).
+        if source_mode == "auto" and q and len(cat_res["results"]) == 0:
             yt_res = YouTubeService(cfg).search_external(
                 db, q, include_non_karaoke=include_non_karaoke, genre=genre, max_results=12
             )
