@@ -347,7 +347,7 @@ class YouTubeService:
 
         search_term = clean_q
         if not include_non_karaoke and "karaoke" not in search_term.lower() and "karaokê" not in search_term.lower():
-            search_term = f"{search_term} karaoke"
+            search_term = f'{search_term} "karaoke"'
 
         try:
             data = self._request_json(
@@ -424,6 +424,14 @@ class YouTubeService:
                 record_quota_usage(db, api_errors=1)
 
         valid_items = [items_by_id[vid] for vid in video_ids if vid in items_by_id]
+        if not include_non_karaoke:
+            # Exclude YouTube Shorts (< 45s or tagged #shorts) from karaoke searches
+            valid_items = [
+                it
+                for it in valid_items
+                if "#short" not in it["title"].lower()
+                and (it["duration_seconds"] is None or it["duration_seconds"] >= 45)
+            ]
         # Prefer standard karaoke track lengths (45s..12min) over hour-long compilations
         short_items = [
             it

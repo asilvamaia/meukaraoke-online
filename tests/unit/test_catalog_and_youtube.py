@@ -169,6 +169,9 @@ def test_external_search_and_quota_exhaustion(app, client):
             assert res["source"] == "youtube_api"
             assert len(res["results"]) == 1
             assert res["results"][0]["video_id"] == "extVid00001"
+            # Exact quoted "karaoke" matches Meu Karaoke Desktop behavior
+            first_call_params = mock_get.call_args_list[0].kwargs.get("params", {})
+            assert first_call_params.get("q") == 'Garçom Reginaldo Rossi "karaoke"'
 
             # Search quota (limit=1) is now exhausted for a different query
             res2 = svc.search_external(db, "Outra Musica Nova")
