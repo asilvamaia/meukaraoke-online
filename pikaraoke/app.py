@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import os
+import re
 import sys
 import threading
 import time
@@ -45,6 +47,9 @@ def _seed_initial_catalog() -> None:
 
 def _start_cleanup_worker(app: Flask, cfg: Config) -> None:
     from pikaraoke.services.queue_service import reap_stalled_playbacks
+    from pikaraoke.services.retention import purge_batch
+
+    apply_retention = os.getenv("APPLY_RECORD_RETENTION", "0") == "1"
 
     def _worker() -> None:
         last_cleanup = 0.0
@@ -62,6 +67,8 @@ def _start_cleanup_worker(app: Flask, cfg: Config) -> None:
                         reap_stalled_playbacks(db, cfg, socketio=socketio)
                         if (now_m - last_cleanup) >= 300:
                             cleanup_expired_rooms(db, cfg)
+                            if apply_retention:
+                                logging.info("Retention batch: %s", purge_batch(db, cfg, apply=True))
                             last_cleanup = now_m
                         if (
                             cfg.catalog_enabled
@@ -103,6 +110,34 @@ def _start_cleanup_worker(app: Flask, cfg: Config) -> None:
 
     t = threading.Thread(target=_worker, daemon=True, name="mko-maintenance")
     t.start()
+
+
+def _log_release(cfg: Config, limiter: RateLimiter) -> None:
+    from alembic.runtime.migration import MigrationContext
+    from pikaraoke.db import get_engine
+
+    def metadata(name, pattern):
+        value = os.getenv(name, "")
+        return value if re.fullmatch(pattern, value) else "unknown"
+
+    try:
+        with get_engine().connect() as conn:
+            revisions = MigrationContext.configure(conn).get_current_heads()
+        migration = ",".join(revisions) or "unversioned"
+    except Exception:
+        migration = "unavailable"
+    redis_state = "disabled" if not cfg.redis_url else (
+        "connected" if limiter.redis_connected else "unavailable"
+    )
+    logging.info(
+        "release commit=%s version=%s deployed_at=%s env=%s migration=%s redis=%s "
+        "idle_seconds=%d room_retention_seconds=%d retrospective_hours=%d retention_days=%d",
+        metadata("RELEASE_SHA", r"[0-9a-fA-F]{7,40}"),
+        metadata("RELEASE_VERSION", r"v?[0-9][0-9.a-zA-Z+-]{0,39}"),
+        metadata("DEPLOYED_AT", r"[0-9T:+.Z-]{10,35}"),
+        cfg.app_env, migration, redis_state, cfg.room_idle_timeout,
+        cfg.room_retention_seconds, cfg.retrospective_ttl_hours, cfg.data_retention_days,
+    )
 
 
 def create_app(
@@ -148,6 +183,7 @@ def create_app(
     init_db(cfg.database_url)
     create_all_tables()
     _seed_initial_catalog()
+    _log_release(cfg, app.config["RATE_LIMITER"])
 
     socketio_kwargs: dict[str, object] = {
         "async_mode": "gevent" if "gevent" in sys.modules else "threading",
