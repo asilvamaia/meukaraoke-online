@@ -276,7 +276,8 @@ def test_fixed_test_room_in_platform_admin_and_never_expires(app):
     assert cfg.fixed_test_room_code in html
     assert expected_host_code in html
     assert expected_tv_pin in html
-    assert "Nunca expira" in html
+    # Fixed test room must NOT pollute real active parties count or table
+    assert "Nenhuma festa ativa no momento." in html
 
     m = re.search(r'name="csrf_token"\s+value="([^"]+)"', html)
     assert m, "CSRF token should be present on platform dashboard"

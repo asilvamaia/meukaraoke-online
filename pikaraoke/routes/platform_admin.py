@@ -145,7 +145,7 @@ def dashboard():
         active_rooms = (
             db.execute(
                 select(Room)
-                .where(Room.status == "active")
+                .where(Room.status == "active", Room.id != fixed_room.id)
                 .order_by(Room.last_activity_at.desc())
                 .limit(100)
             )
@@ -155,9 +155,15 @@ def dashboard():
         total_participants = db.execute(
             select(func.count(Participant.id))
             .join(Room, Room.id == Participant.room_id)
-            .where(Room.status == "active", Participant.is_banned.is_(False))
+            .where(
+                Room.status == "active",
+                Room.id != fixed_room.id,
+                Participant.is_banned.is_(False),
+            )
         ).scalar_one()
-        total_songs_played = db.execute(select(func.count(PlayHistory.id))).scalar_one()
+        total_songs_played = db.execute(
+            select(func.count(PlayHistory.id)).where(PlayHistory.room_id != fixed_room.id)
+        ).scalar_one()
         catalog_count = db.execute(select(func.count(SongReference.video_id))).scalar_one()
         quota_data = get_quota_status(db, cfg)
         catalog_metrics = get_catalog_metrics(db)
