@@ -445,7 +445,9 @@
   });
   const btnOpenHostTab = document.getElementById("btn-open-host-tab");
   if (btnOpenHostTab) {
-    btnOpenHostTab.addEventListener("click", () => switchTab("host"));
+    btnOpenHostTab.addEventListener("click", () => {
+      switchTab(currentTab === "host" ? "search" : "host");
+    });
   }
   document.querySelectorAll("[data-goto-tab]").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.gotoTab));

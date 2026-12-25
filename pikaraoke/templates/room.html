@@ -603,6 +603,12 @@
 
   <!-- TAB 6: ANFITRIÃO (Acesso pelo ícone de coroa no topo) -->
   <section id="tab-host" class="mko-tab-pane">
+    <div class="mb-3">
+      <button type="button" id="btn-host-back-to-party" class="button is-light is-small has-text-weight-semibold" data-goto-tab="search">
+        <span class="icon"><i class="ph ph-arrow-left"></i></span>
+        <span>{{ tr('Voltar à festa', 'Back to party', 'Volver a la fiesta') }}</span>
+      </button>
+    </div>
     <div id="host-claim-box" class="box p-4" style="display: none;">
       <div class="has-text-centered mb-4">
         <span class="icon is-large has-text-warning" style="font-size: 2.2rem;"><i class="ph ph-crown"></i></span>
@@ -947,6 +953,6 @@
     initialSnapshot: {{ snapshot | tojson }}
   };
 </script>
-<script src="{{ url_for('static', filename='js/room_app.js', v='3') }}"></script>
+<script src="{{ url_for('static', filename='js/room_app.js', v='4') }}"></script>
 <script src="{{ url_for('static', filename='js/evolution_ui.js', v='3') }}"></script>
 {% endblock %}
