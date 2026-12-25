@@ -340,7 +340,7 @@ def api_enqueue(code: str):
                 jsonify(
                     {
                         "ok": False,
-                        "error": "Esta versão do vídeo está indisponível para reprodução incorporada.",
+                        "error": "O YouTube bloqueou este vídeo fora do app. Escolha outra versão abaixo!",
                         "alternatives": alts,
                         "offer_youtube_search": len(alts) == 0,
                     }

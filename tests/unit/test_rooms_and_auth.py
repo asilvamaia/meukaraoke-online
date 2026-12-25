@@ -222,3 +222,27 @@ def test_unified_tv_connect_route_with_code_and_pin(app):
     assert ok.status_code == 302 and f"/tv/{code}" in ok.headers["Location"]
     tv_page = tv.get(f"/tv/{code}")
     assert tv_page.status_code == 200 and b"Iniciar Tela da TV" in tv_page.data
+
+
+def test_lay_user_usability_elements_in_room_and_tv(app):
+    host = app.test_client()
+    r = host.post("/criar", json={"room_name": "Festa Facil", "host_nickname": "Ana"}).get_json()
+    code = r["room_code"]
+
+    room_page = host.get(f"/festa/{code}?nova=1")
+    assert room_page.status_code == 200
+    html = room_page.data.decode("utf-8")
+    assert 'id="host-quickstart-card"' in html
+    assert 'id="no-tv-banner"' in html
+    assert "mko-genre-strip" in html
+    assert "mko-search-options" in html
+    assert 'id="btn-open-host-tab"' in html
+    assert "https://wa.me/?text=" in html
+    # Bottom nav should have 5 spacious tabs (Host moved to top crown button)
+    assert html.count('class="mko-nav-btn') == 5
+
+    tv_page = host.get(f"/tv/{code}")
+    assert tv_page.status_code == 200
+    tv_html = tv_page.data.decode("utf-8")
+    assert 'id="btn-activate-tv"' in tv_html
+    assert "autofocus" in tv_html

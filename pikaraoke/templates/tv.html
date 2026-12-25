@@ -536,9 +536,9 @@
       <span id="tv-clock" class="tag is-dark is-medium stroke" style="display:none;"></span>
       <span id="tv-role-badge" class="tag is-success is-light is-small" style="display:none;">{{ tr('TV Principal', 'Main TV', 'TV Principal') }}</span>
       <span id="tv-reconnect-badge" class="tag is-warning is-small" style="display:none;">{{ tr('Reconectando...', 'Reconnecting...', 'Reconectando...') }}</span>
-      <button id="btn-unblock-audio" class="button is-small is-warning has-text-weight-bold" style="display:none;">
+      <button id="btn-unblock-audio" class="button is-medium is-warning has-text-weight-bold" style="display:none; box-shadow: 0 0 24px rgba(255, 209, 102, 0.55);">
         <span class="icon"><i class="ph ph-speaker-high"></i></span>
-        <span>{{ tr('Clique / OK para destravar áudio', 'Click / OK to unlock audio', 'Haz clic / OK para activar audio') }}</span>
+        <span>{{ tr('🔊 Clique ou aperte OK para ativar o som', '🔊 Click or press OK to unmute audio', '🔊 Haz clic o pulsa OK para activar el sonido') }}</span>
       </button>
     </div>
 
@@ -593,25 +593,25 @@
 
   <div id="permissions-modal" class="modal is-active" style="z-index: 80;">
     <div class="modal-background"></div>
-    <div class="modal-content box p-6 has-text-centered" style="max-width: 520px;">
+    <div class="modal-content box p-6 has-text-centered" style="max-width: 540px;">
       <div class="tv-wordmark" style="font-size: 2rem; justify-content: center; margin-bottom: 0.75rem;">
         <img src="{{ url_for('static', filename='images/microphone.png') }}" alt="">
         <span>Meu <strong>Karaokê</strong></span>
       </div>
-      <h2 class="title is-4 mb-2">Ativar Som e Reprodução na TV</h2>
+      <h2 class="title is-4 mb-2">🔊 {{ tr('Ativar Som e Tela Cheia', 'Enable Sound & Fullscreen', 'Activar Sonido y Pantalla Completa') }}</h2>
       <p class="has-text-grey-light mb-4">
-        Os navegadores exigem um clique inicial para liberar o áudio e o player do YouTube automaticamente.
+        {{ tr('Toque no botão abaixo (ou aperte OK no controle remoto) para liberar o som dos vídeos e entrar em tela cheia automaticamente.', 'Tap the button below (or press OK on your remote) to unlock video sound and enter fullscreen automatically.', 'Pulsa el botón abajo (o presiona OK en el control remoto) para activar el sonido y pantalla completa automáticamente.') }}
       </p>
       {% if host_claim_code %}
       <div class="notification is-warning is-light has-text-left is-size-7 mb-4">
-        <strong>👑 Controlar como Anfitrião pelo celular:</strong><br>
-        Leia o QR Code no celular, abra a aba <strong>Anfitrião</strong> e digite o código:
+        <strong>👑 {{ tr('Controlar a festa pelo celular:', 'Control the party from your phone:', 'Controlar la fiesta desde el móvil:') }}</strong><br>
+        {{ tr('Leia o QR Code no celular, toque no ícone da coroa (👑) no topo e digite o código:', 'Scan the QR Code on your phone, tap the crown icon (👑) at the top, and enter the code:', 'Escanea el código QR en tu móvil, toca el ícono de la corona (👑) arriba e ingresa el código:') }}
         <span class="tag is-warning is-medium has-text-weight-bold ml-1" style="font-family: monospace; letter-spacing: 0.12em;">{{ host_claim_code }}</span>
       </div>
       {% endif %}
-      <button id="btn-activate-tv" class="button is-success is-large is-fullwidth has-text-weight-bold">
-        <span class="icon"><i class="ph ph-play-circle"></i></span>
-        <span>Iniciar Tela da TV</span>
+      <button id="btn-activate-tv" class="button is-success is-large is-fullwidth has-text-weight-bold" autofocus>
+        <span class="icon"><i class="ph ph-speaker-high"></i></span>
+        <span>{{ tr('Iniciar Tela da TV (Som e Tela Cheia)', 'Start TV Screen (Sound & Fullscreen)', 'Iniciar Pantalla TV (Sonido y Pantalla Completa)') }}</span>
       </button>
     </div>
   </div>
@@ -651,6 +651,6 @@
   <script src="{{ url_for('static', filename='screensaver.js', v='2') }}"></script>
   <script src="{{ url_for('static', filename='score.js') }}"></script>
   <script src="https://www.youtube.com/iframe_api"></script>
-  <script src="{{ url_for('static', filename='js/tv_player.js', v='4') }}"></script>
+  <script src="{{ url_for('static', filename='js/tv_player.js', v='5') }}"></script>
 </body>
 </html>

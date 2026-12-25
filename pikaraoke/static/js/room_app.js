@@ -6,11 +6,13 @@
   let snapshot = cfg.initialSnapshot || {};
   let favoriteSet = new Set(snapshot.favorites || []);
   let activeGenre = "";
+  let currentTab = "search";
   let searchAbortCtrl = null;
   let searchDebounceTimer = null;
   let ytAutoFallbackTimer = null;
   let lastAutoYtQuery = "";
   let lastQuery = "";
+  const QS_DISMISS_KEY = "mko-qs-dismissed-" + cfg.roomCode;
 
   function fmtTime(sec) {
     if (!sec || isNaN(sec) || sec < 0) return "00:00";
@@ -38,18 +40,72 @@
   }
 
   function switchTab(tabName) {
+    currentTab = tabName || "search";
     document.querySelectorAll(".mko-tab-pane").forEach((el) => {
       el.classList.toggle("is-active", el.id === "tab-" + tabName);
     });
     document.querySelectorAll(".mko-nav-btn").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.tab === tabName);
     });
+    const hostTopBtn = document.getElementById("btn-open-host-tab");
+    if (hostTopBtn) hostTopBtn.classList.toggle("is-active", tabName === "host");
+    updateNoTvBanner();
     // Always reset scroll to the top when switching tabs on mobile
     try { window.scrollTo({ top: 0, left: 0, behavior: "instant" }); } catch (_e) { window.scrollTo(0, 0); }
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
     if (tabName === "ranking") loadHistory();
     if (tabName === "favorites") loadFavorites();
+  }
+
+  function updateNoTvBanner() {
+    const banner = document.getElementById("no-tv-banner");
+    if (!banner) return;
+    const tvCount = (snapshot.room && snapshot.room.tv_devices_count) || 0;
+    const queue = snapshot.queue || [];
+    const np = snapshot.now_playing || {};
+    const shouldShow =
+      tvCount === 0 &&
+      (queue.length > 0 || np.is_playing || currentTab === "queue" || currentTab === "stage");
+    banner.style.display = shouldShow ? "block" : "none";
+  }
+
+  function updateHostQuickstart() {
+    const card = document.getElementById("host-quickstart-card");
+    if (!card) return;
+    const me = snapshot.me || {};
+    const isHost = me.role === "host" || me.role === "kj";
+    let dismissed = false;
+    try { dismissed = sessionStorage.getItem(QS_DISMISS_KEY) === "1"; } catch (_e) {}
+    const tvCount = (snapshot.room && snapshot.room.tv_devices_count) || 0;
+    const pCount = (snapshot.room && snapshot.room.participants_count) || 1;
+    const hasMusic = Boolean(
+      (snapshot.queue && snapshot.queue.length > 0) ||
+      (snapshot.now_playing && snapshot.now_playing.is_playing)
+    );
+    if (!isHost || dismissed || (tvCount > 0 && hasMusic)) {
+      card.style.display = "none";
+      return;
+    }
+    card.style.display = "block";
+    const sTv = document.getElementById("qs-step-tv");
+    const bTv = document.getElementById("qs-badge-tv");
+    if (sTv && bTv) {
+      sTv.classList.toggle("is-done", tvCount > 0);
+      bTv.textContent = tvCount > 0 ? "✓" : "1";
+    }
+    const sInv = document.getElementById("qs-step-invite");
+    const bInv = document.getElementById("qs-badge-invite");
+    if (sInv && bInv) {
+      sInv.classList.toggle("is-done", pCount > 1);
+      bInv.textContent = pCount > 1 ? "✓" : "2";
+    }
+    const sSong = document.getElementById("qs-step-song");
+    const bSong = document.getElementById("qs-badge-song");
+    if (sSong && bSong) {
+      sSong.classList.toggle("is-done", hasMusic);
+      bSong.textContent = hasMusic ? "✓" : "3";
+    }
   }
 
   function renderSongList(ulElement, songs) {
@@ -139,17 +195,19 @@
       window.mkoToast(data.error || "Erro ao pesquisar.", "danger");
       return;
     }
-    heading.textContent = lastQuery ? `Resultados para "${lastQuery}"` : "Catálogo de Karaokê";
+    heading.textContent = lastQuery
+      ? `Resultados para "${lastQuery}"`
+      : (activeGenre ? "Músicas deste estilo" : "Músicas prontas para cantar");
     if (srcBadge) {
       srcBadge.style.display = "inline-flex";
       if (data.source === "catalog") {
-        srcBadge.textContent = `Catálogo Local (${data.elapsed_ms || 0}ms)`;
+        srcBadge.textContent = "Pronto para cantar";
         srcBadge.className = "tag is-success is-light is-small";
       } else if (data.source === "direct_link") {
-        srcBadge.textContent = "Link Direto YouTube";
+        srcBadge.textContent = "Link do YouTube";
         srcBadge.className = "tag is-info is-light is-small";
       } else {
-        srcBadge.textContent = "YouTube API";
+        srcBadge.textContent = "YouTube";
         srcBadge.className = "tag is-danger is-light is-small";
       }
     }
@@ -284,6 +342,14 @@
     const hostControlsBox = document.getElementById("host-controls-box");
     if (hostClaimBox) hostClaimBox.style.display = isManager ? "none" : "block";
     if (hostControlsBox) hostControlsBox.style.display = isManager ? "block" : "none";
+    const hostTopBtn = document.getElementById("btn-open-host-tab");
+    if (hostTopBtn) {
+      hostTopBtn.classList.toggle("is-warning", isManager);
+      hostTopBtn.classList.toggle("is-light", isManager);
+      hostTopBtn.classList.toggle("is-dark", !isManager);
+    }
+    updateHostQuickstart();
+    updateNoTvBanner();
     const volSlider = document.getElementById("host-vol-slider");
     const volLabel = document.getElementById("host-vol-label");
     if (volSlider && volLabel && typeof np.volume === "number") {
@@ -377,11 +443,55 @@
   document.querySelectorAll(".mko-nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   });
+  const btnOpenHostTab = document.getElementById("btn-open-host-tab");
+  if (btnOpenHostTab) {
+    btnOpenHostTab.addEventListener("click", () => switchTab("host"));
+  }
   document.querySelectorAll("[data-goto-tab]").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.gotoTab));
   });
   document.getElementById("btn-open-share").addEventListener("click", () => {
     document.getElementById("share-modal").classList.add("is-active");
+  });
+  document.querySelectorAll(".js-open-share-modal").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById("share-modal").classList.add("is-active");
+    });
+  });
+  const btnDismissQs = document.getElementById("btn-dismiss-quickstart");
+  if (btnDismissQs) {
+    btnDismissQs.addEventListener("click", () => {
+      try { sessionStorage.setItem(QS_DISMISS_KEY, "1"); } catch (_e) {}
+      const card = document.getElementById("host-quickstart-card");
+      if (card) card.style.display = "none";
+    });
+  }
+  const btnQsFocusSearch = document.getElementById("btn-qs-focus-search");
+  if (btnQsFocusSearch) {
+    btnQsFocusSearch.addEventListener("click", () => {
+      switchTab("search");
+      const inp = document.getElementById("search-input");
+      if (inp) {
+        inp.focus();
+        inp.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+  }
+  document.querySelectorAll(".js-genre-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const nextGenre = chip.dataset.genre || "";
+      activeGenre = nextGenre;
+      document.querySelectorAll(".js-genre-chip").forEach((c) => {
+        c.classList.toggle("is-active", (c.dataset.genre || "") === activeGenre);
+      });
+      const val = (document.getElementById("search-input") || {}).value || "";
+      if (!activeGenre && !val.trim()) {
+        document.getElementById("search-results-heading").textContent = "Músicas prontas para cantar";
+        loadPopular();
+      } else {
+        runSearch(val.trim(), activeGenre, "catalog");
+      }
+    });
   });
 
   document.getElementById("search-form").addEventListener("submit", (e) => {
@@ -541,11 +651,17 @@
           enqBtn.classList.remove("is-primary");
           enqBtn.classList.add("is-success");
           enqBtn.disabled = false;
-        }, 2200);
-        // Socket.IO notification already announces "<Pessoa> adicionou '<Música>' à fila!"
+        }, 3500);
         if (data.snapshot) {
           snapshot = data.snapshot;
           renderSnapshot();
+        }
+        const tvCount = (snapshot.room && snapshot.room.tv_devices_count) || 0;
+        const pos = snapshot.my_turn && snapshot.my_turn.position;
+        if (tvCount === 0) {
+          window.mkoToast("✅ Música na fila! Agora conecte uma TV para começar a tocar.", "info", 5500);
+        } else if (pos) {
+          window.mkoToast(`✅ Adicionada! Você está na posição #${pos} da fila.`, "success", 3800);
         }
       } else {
         enqBtn.disabled = false;

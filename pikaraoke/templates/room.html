@@ -82,10 +82,98 @@
     background: var(--bulma-scheme-main);
     border-top: 1px solid var(--bulma-border);
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(5, 1fr);
   }
-  .mko-nav-btn.is-host-tab {
-    color: var(--bulma-warning);
+  .mko-host-topbtn.is-active {
+    box-shadow: 0 0 0 2px var(--bulma-warning);
+  }
+  .mko-quickstart-card {
+    background: linear-gradient(135deg, rgba(104, 40, 171, 0.12), rgba(72, 199, 142, 0.1));
+    border: 1px solid rgba(104, 40, 171, 0.28);
+    border-radius: var(--bulma-radius-large);
+    padding: 0.9rem 1rem;
+    margin-bottom: 1rem;
+  }
+  .mko-qs-steps {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.6rem;
+    margin-top: 0.65rem;
+  }
+  @media screen and (min-width: 768px) {
+    .mko-qs-steps {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+  .mko-qs-step {
+    background: var(--bulma-scheme-main);
+    border: 1px solid var(--bulma-border-weak);
+    border-radius: var(--bulma-radius);
+    padding: 0.65rem 0.75rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.45rem;
+  }
+  .mko-qs-step.is-done {
+    border-color: rgba(72, 199, 142, 0.6);
+    opacity: 0.82;
+  }
+  .mko-qs-step.is-done .mko-qs-badge {
+    background: var(--bulma-success);
+    color: #fff;
+  }
+  .mko-qs-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: var(--bulma-link);
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 800;
+    margin-right: 0.35rem;
+    flex-shrink: 0;
+  }
+  .mko-genre-strip {
+    display: flex;
+    gap: 0.4rem;
+    overflow-x: auto;
+    padding: 0.25rem 0 0.45rem;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .mko-genre-strip::-webkit-scrollbar { display: none; }
+  .mko-genre-chip {
+    flex-shrink: 0;
+    border-radius: 999px !important;
+    font-weight: 600;
+  }
+  .mko-genre-chip.is-active {
+    background: var(--bulma-primary) !important;
+    color: #fff !important;
+    border-color: var(--bulma-primary) !important;
+  }
+  .mko-search-options {
+    margin-top: 0.35rem;
+  }
+  .mko-search-options > summary {
+    cursor: pointer;
+    font-size: 0.8rem;
+    color: var(--bulma-text-weak);
+    user-select: none;
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .mko-search-options > summary::-webkit-details-marker { display: none; }
+  .mko-search-options[open] > summary {
+    margin-bottom: 0.5rem;
+    color: var(--bulma-text);
+    font-weight: 600;
   }
   .mko-nav-btn {
     background: transparent;
@@ -236,6 +324,12 @@
         <a href="/lang/{{ code }}" class="{% if current_lang == code %}is-active{% endif %}" title="{{ full_label }}">{{ short_label }}</a>
         {% endfor %}
       </nav>
+      <button type="button" class="button {% if snapshot.me.role in ('host', 'kj') %}is-warning is-light{% else %}is-dark{% endif %} mko-host-topbtn" id="btn-open-host-tab" data-tab="host" title="{{ tr('Controle do dono da festa', 'Host controls', 'Control del anfitrión') }}">
+        <span class="icon"><i class="ph ph-crown"></i></span>
+        {% if snapshot.me.role in ('host', 'kj') %}
+        <span class="is-hidden-mobile">{{ tr('Anfitrião', 'Host', 'Anfitrión') }}</span>
+        {% endif %}
+      </button>
       <button type="button" class="button is-dark" id="btn-open-share" title="{{ tr('Compartilhar QR Code', 'Share QR Code', 'Compartir código QR') }}">
         <span class="icon"><i class="ph ph-qr-code"></i></span>
         <span>{{ t('room.share_qr') }}</span>
@@ -262,13 +356,92 @@
     </div>
   </div>
 
+  <!-- Guia rápido de 3 passos para quem criou a festa -->
+  <div id="host-quickstart-card" class="mko-quickstart-card" style="display: none;">
+    <div class="is-flex is-justify-content-space-between is-align-items-center" style="gap: 0.5rem;">
+      <strong class="is-size-6">🎉 {{ tr('Primeiros passos da sua festa', 'Quick start for your party', 'Primeros pasos de tu fiesta') }}</strong>
+      <button type="button" id="btn-dismiss-quickstart" class="delete is-small" aria-label="{{ tr('Fechar guia', 'Dismiss guide', 'Cerrar guía') }}"></button>
+    </div>
+    <div class="mko-qs-steps">
+      <div class="mko-qs-step" id="qs-step-tv">
+        <div class="is-flex is-align-items-center">
+          <span class="mko-qs-badge" id="qs-badge-tv">1</span>
+          <strong class="is-size-7">{{ tr('Colocar na TV', 'Open on TV', 'Abrir en la TV') }}</strong>
+        </div>
+        <p class="is-size-7 has-text-grey-light mb-0">{{ tr('Os vídeos de karaokê passam na tela da TV.', 'Karaoke videos play on the TV screen.', 'Los videos de karaoke se muestran en la TV.') }}</p>
+        <div class="buttons are-small mb-0">
+          <a href="{{ url_for('rooms.tv_view', code=room_code) }}" target="_blank" class="button is-info is-small has-text-weight-semibold">
+            <span class="icon"><i class="ph ph-television"></i></span>
+            <span>{{ tr('Abrir TV aqui', 'Open TV here', 'Abrir TV aquí') }}</span>
+          </a>
+          <button type="button" class="button is-light is-small js-open-share-modal">
+            <span>{{ tr('Ver PIN da TV', 'TV PIN', 'Ver PIN TV') }}</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="mko-qs-step" id="qs-step-invite">
+        <div class="is-flex is-align-items-center">
+          <span class="mko-qs-badge" id="qs-badge-invite">2</span>
+          <strong class="is-size-7">{{ tr('Chamar os amigos', 'Invite friends', 'Invitar amigos') }}</strong>
+        </div>
+        <p class="is-size-7 has-text-grey-light mb-0">{{ tr('Envie o link pelo WhatsApp ou mostre o QR Code.', 'Send the link via WhatsApp or show the QR Code.', 'Envía el enlace por WhatsApp o muestra el QR.') }}</p>
+        <div class="buttons are-small mb-0">
+          <a class="button is-success is-small has-text-weight-semibold" target="_blank" rel="noopener" href="https://wa.me/?text={{ (tr('Venha cantar na nossa festa no Meu Karaokê Online! Festa ', 'Come sing at our Meu Karaokê Online party! Room ', '¡Ven a cantar en nuestra fiesta de Meu Karaokê Online! Sala ') ~ room_name ~ ' (' ~ room_code ~ '): ' ~ join_url) | urlencode }}">
+            <span class="icon"><i class="ph ph-whatsapp-logo"></i></span>
+            <span>WhatsApp</span>
+          </a>
+          <button type="button" class="button is-light is-small js-open-share-modal">
+            <span class="icon"><i class="ph ph-qr-code"></i></span>
+            <span>QR Code</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="mko-qs-step" id="qs-step-song">
+        <div class="is-flex is-align-items-center">
+          <span class="mko-qs-badge" id="qs-badge-song">3</span>
+          <strong class="is-size-7">{{ tr('Escolher a 1ª música', 'Pick the 1st song', 'Elegir la 1ª canción') }}</strong>
+        </div>
+        <p class="is-size-7 has-text-grey-light mb-0">{{ tr('Busque um cantor ou escolha um estilo abaixo.', 'Search a singer or tap a style below.', 'Busca un artista o elige un estilo abajo.') }}</p>
+        <div class="buttons are-small mb-0">
+          <button type="button" id="btn-qs-focus-search" class="button is-primary is-small has-text-weight-semibold">
+            <span class="icon"><i class="ph ph-magnifying-glass"></i></span>
+            <span>{{ tr('Escolher música', 'Pick a song', 'Elegir canción') }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Aviso claro quando não há TV conectada -->
+  <div id="no-tv-banner" class="notification is-info is-light py-3 px-4 mb-3" style="display: none;">
+    <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap" style="gap: 0.6rem;">
+      <div class="is-size-7">
+        <strong>📺 {{ tr('Nenhuma TV conectada ainda', 'No TV connected yet', 'Ninguna TV conectada aún') }}</strong><br>
+        <span>{{ tr('As músicas da fila tocam na tela da TV (ou você pode abrir a TV neste aparelho).', 'Queued songs play on the TV screen (or you can open the TV on this device).', 'Las canciones de la cola suenan en la TV (o puedes abrir la TV en este dispositivo).') }}</span>
+      </div>
+      <div class="buttons are-small mb-0">
+        {% if snapshot.me.role in ('host', 'kj') %}
+        <a href="{{ url_for('rooms.tv_view', code=room_code) }}" target="_blank" class="button is-info is-small has-text-weight-bold">
+          <span class="icon"><i class="ph ph-television"></i></span>
+          <span>{{ tr('Abrir TV aqui', 'Open TV here', 'Abrir TV aquí') }}</span>
+        </a>
+        {% endif %}
+        <button type="button" class="button is-link is-light is-small js-open-share-modal">
+          <span>{{ tr('Como conectar TV', 'How to connect TV', 'Cómo conectar TV') }}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- TAB 1: BUSCAR (Default when scanning QR Code!) -->
   <section id="tab-search" class="mko-tab-pane is-active">
     <div class="box p-4 mb-4">
       <form id="search-form" style="position: relative;">
         <div class="field has-addons mb-2">
           <div class="control is-expanded has-icons-left">
-            <input id="search-input" class="input is-medium" type="search" placeholder="{{ tr('Buscar música, artista ou colar link do YouTube...', 'Search song, artist, or paste a YouTube link...', 'Buscar canción, artista o pegar enlace de YouTube...') }}" autocomplete="off">
+            <input id="search-input" class="input is-medium" type="search" placeholder="{{ tr('Digite o nome da música ou cantor...', 'Type a song name or artist...', 'Escribe el nombre de la canción o artista...') }}" autocomplete="off">
             <span class="icon is-left"><i class="ph ph-magnifying-glass"></i></span>
           </div>
           <div class="control">
@@ -278,17 +451,39 @@
           </div>
         </div>
         <div id="search-autocomplete" class="mko-ac-dropdown" style="display: none;"></div>
-        <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap mt-2" style="gap: 0.5rem;">
-          <label class="checkbox is-size-7">
-            <input id="chk-non-karaoke" type="checkbox"> Incluir vídeos sem "karaokê"
-          </label>
-          <div class="is-flex is-align-items-center" style="gap: 0.5rem;">
-            <input id="input-duet" class="input is-small" type="text" maxlength="40" placeholder="Dueto com (opcional)" style="max-width: 170px;">
-            {% if snapshot.me.role in ('host', 'kj') %}
-            <input id="input-kj-singer" class="input is-small" type="text" maxlength="40" placeholder="Modo KJ: cantor" style="max-width: 150px;">
-            {% endif %}
-          </div>
+
+        <!-- Filtros rápidos de estilo musical (1 toque) -->
+        {% if genres %}
+        <div class="mko-genre-strip" role="group" aria-label="{{ tr('Estilos musicais', 'Music genres', 'Estilos musicales') }}">
+          <button type="button" class="button is-small is-light mko-genre-chip is-active js-genre-chip" data-genre="">
+            ✨ {{ tr('Populares', 'Popular', 'Populares') }}
+          </button>
+          {% for g in genres %}
+          <button type="button" class="button is-small is-light mko-genre-chip js-genre-chip" data-genre="{{ g.id }}">
+            {{ g.label }}
+          </button>
+          {% endfor %}
         </div>
+        {% endif %}
+
+        <!-- Opções extras recolhidas para manter a busca limpa para leigos -->
+        <details class="mko-search-options">
+          <summary>
+            <i class="ph ph-sliders-horizontal"></i>
+            <span>{{ tr('Mais opções (dueto, pedir para outra pessoa...)', 'More options (duet, request for someone else...)', 'Más opciones (dueto, pedir para otra persona...)') }}</span>
+          </summary>
+          <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap pt-1" style="gap: 0.5rem;">
+            <label class="checkbox is-size-7">
+              <input id="chk-non-karaoke" type="checkbox"> {{ tr('Mostrar também vídeos sem karaokê', 'Also show non-karaoke videos', 'Mostrar también videos sin karaoke') }}
+            </label>
+            <div class="is-flex is-align-items-center is-flex-wrap-wrap" style="gap: 0.5rem;">
+              <input id="input-duet" class="input is-small" type="text" maxlength="40" placeholder="{{ tr('Dueto com (opcional)', 'Duet with (optional)', 'Dueto con (opcional)') }}" style="max-width: 175px;">
+              {% if snapshot.me.role in ('host', 'kj') %}
+              <input id="input-kj-singer" class="input is-small" type="text" maxlength="40" placeholder="{{ tr('Pedir para outra pessoa', 'Request for someone else', 'Pedir para otra persona') }}" style="max-width: 175px;">
+              {% endif %}
+            </div>
+          </div>
+        </details>
       </form>
     </div>
 
@@ -296,18 +491,18 @@
 
     <div class="box p-3">
       <div class="is-flex is-justify-content-space-between is-align-items-center mb-3 px-2 is-flex-wrap-wrap" style="gap: 0.5rem;">
-        <h2 id="search-results-heading" class="title is-5 mb-0">Catálogo de Karaokê</h2>
+        <h2 id="search-results-heading" class="title is-5 mb-0">{{ tr('Músicas prontas para cantar', 'Songs ready to sing', 'Canciones listas para cantar') }}</h2>
         <div class="is-flex is-align-items-center" style="gap: 0.5rem;">
-          <span id="search-source-badge" class="tag is-success is-light is-small" style="display: none;">Catálogo Local</span>
-          <span id="search-loading" class="tag is-info is-light" style="display: none;">Buscando...</span>
+          <span id="search-source-badge" class="tag is-success is-light is-small" style="display: none;">{{ tr('Pronto para cantar', 'Ready to sing', 'Listo para cantar') }}</span>
+          <span id="search-loading" class="tag is-info is-light" style="display: none;">{{ tr('Buscando...', 'Searching...', 'Buscando...') }}</span>
         </div>
       </div>
       <ul id="search-results-list" class="search_result_items"></ul>
       <div id="youtube-fallback-bar" class="has-text-centered py-4 mt-2" style="display: none; border-top: 1px solid var(--bulma-border-weak);">
-        <p class="is-size-7 has-text-grey-light mb-2">Não encontrou sua música no catálogo local?</p>
+        <p class="is-size-7 has-text-grey-light mb-2">{{ tr('Não achou a música que queria?', "Didn't find the song you wanted?", '¿No encontraste la canción que buscabas?') }}</p>
         <button type="button" id="btn-search-youtube" class="button is-danger is-light has-text-weight-bold">
           <span class="icon"><i class="ph ph-youtube-logo"></i></span>
-          <span>Não encontrou sua música? Pesquisar no YouTube</span>
+          <span>{{ tr('Procurar no YouTube', 'Search on YouTube', 'Buscar en YouTube') }}</span>
         </button>
       </div>
     </div>
@@ -406,14 +601,14 @@
     </div>
   </section>
 
-  <!-- TAB 6: ANFITRIÃO (Aba diferenciada no celular) -->
+  <!-- TAB 6: ANFITRIÃO (Acesso pelo ícone de coroa no topo) -->
   <section id="tab-host" class="mko-tab-pane">
     <div id="host-claim-box" class="box p-4" style="display: none;">
       <div class="has-text-centered mb-4">
         <span class="icon is-large has-text-warning" style="font-size: 2.2rem;"><i class="ph ph-crown"></i></span>
-        <h2 class="title is-5 mt-2 mb-1">Assumir controle de Anfitrião</h2>
+        <h2 class="title is-5 mt-2 mb-1">{{ tr('Sou o dono da festa', 'I am the party host', 'Soy el anfitrión de la fiesta') }}</h2>
         <p class="is-size-7 has-text-grey-light">
-          Abriu a festa na TV? Digite abaixo o <strong>Código de Anfitrião</strong> exibido na criação da sala para controlar tudo por este celular sem interromper a TV.
+          {{ tr('Criou a festa em outro aparelho ou na TV? Digite abaixo o Código de Anfitrião exibido na criação da sala para controlar o volume, pausar e pular músicas por este celular.', 'Created the party on another device or TV? Enter the Host Code shown when the party was created to control volume, pause, and skip songs from this phone.', '¿Creaste la fiesta en otro dispositivo o TV? Ingresa el Código de Anfitrión para controlar el volumen, pausar y saltar canciones desde este móvil.') }}
         </p>
       </div>
       <form id="host-claim-form">
@@ -422,7 +617,7 @@
             <input id="input-host-code" class="input mko-code-badge has-text-centered" type="text" placeholder="EX: A4K9-M2X7" style="text-transform: uppercase;" required>
           </div>
           <div class="control">
-            <button type="submit" id="btn-claim-host" class="button is-warning has-text-weight-bold">Assumir</button>
+            <button type="submit" id="btn-claim-host" class="button is-warning has-text-weight-bold">{{ tr('Ativar controle', 'Activate', 'Activar') }}</button>
           </div>
         </div>
       </form>
@@ -486,7 +681,7 @@
   </div>
 </div>
 
-<!-- Fixed Bottom Navigation -->
+<!-- Fixed Bottom Navigation (5 spacious tabs) -->
 <nav class="mko-bottom-nav" aria-label="{{ tr('Navegação principal', 'Main navigation', 'Navegación principal') }}">
   <button type="button" class="mko-nav-btn is-active" data-tab="search">
     <i class="ph ph-magnifying-glass"></i><span>{{ t('room.tab_search') }}</span>
@@ -503,9 +698,6 @@
   </button>
   <button type="button" class="mko-nav-btn" data-tab="favorites">
     <i class="ph ph-star"></i><span>{{ tr('Favoritas', 'Favorites', 'Favoritas') }}</span>
-  </button>
-  <button type="button" class="mko-nav-btn is-host-tab" data-tab="host">
-    <i class="ph ph-crown"></i><span>{{ tr('Anfitrião', 'Host', 'Anfitrión') }}</span>
   </button>
 </nav>
 
@@ -524,15 +716,15 @@
     <img src="{{ url_for('public.room_qrcode', code=room_code) }}" alt="QR Code" style="width: 148px; height: 148px; background: #fff; padding: 6px; border-radius: 10px;" class="mb-2">
     <div class="is-size-3 mko-code-badge has-text-success mb-1">{{ room_code }}</div>
     <p class="is-size-7 mb-2"><code>{{ join_url }}</code></p>
-    <div class="buttons is-centered are-small mb-3">
-      <button type="button" id="btn-copy-link" class="button is-link is-light" data-url="{{ join_url }}">
-        <span class="icon"><i class="ph ph-copy"></i></span>
-        <span>Copiar link</span>
-      </button>
-      <a class="button is-success is-light" target="_blank" rel="noopener" href="https://wa.me/?text={{ ('Venha cantar no Meu Karaokê Online! Festa ' ~ room_name ~ ' (Código ' ~ room_code ~ '): ' ~ join_url) | urlencode }}">
+    <div class="buttons is-centered mb-3">
+      <a class="button is-success is-medium has-text-weight-bold" target="_blank" rel="noopener" href="https://wa.me/?text={{ (tr('Venha cantar na nossa festa no Meu Karaokê Online! Festa ', 'Come sing at our Meu Karaokê Online party! Room ', '¡Ven a cantar en nuestra fiesta de Meu Karaokê Online! Sala ') ~ room_name ~ ' (Código ' ~ room_code ~ '): ' ~ join_url) | urlencode }}">
         <span class="icon"><i class="ph ph-whatsapp-logo"></i></span>
-        <span>WhatsApp</span>
+        <span>{{ tr('Enviar no WhatsApp', 'Share on WhatsApp', 'Enviar por WhatsApp') }}</span>
       </a>
+      <button type="button" id="btn-copy-link" class="button is-link is-light is-medium" data-url="{{ join_url }}">
+        <span class="icon"><i class="ph ph-copy"></i></span>
+        <span>{{ tr('Copiar link', 'Copy link', 'Copiar enlace') }}</span>
+      </button>
     </div>
 
     {% if tv_pin %}
@@ -755,6 +947,6 @@
     initialSnapshot: {{ snapshot | tojson }}
   };
 </script>
-<script src="{{ url_for('static', filename='js/room_app.js', v='2') }}"></script>
+<script src="{{ url_for('static', filename='js/room_app.js', v='3') }}"></script>
 <script src="{{ url_for('static', filename='js/evolution_ui.js', v='3') }}"></script>
 {% endblock %}

@@ -414,13 +414,39 @@
     if (ytPlayer && typeof ytPlayer.stopVideo === "function") ytPlayer.stopVideo();
   });
 
-  document.getElementById("btn-activate-tv").addEventListener("click", () => {
-    document.getElementById("permissions-modal").classList.remove("is-active");
+  function activateTvScreen() {
+    const modal = document.getElementById("permissions-modal");
+    if (modal) modal.classList.remove("is-active");
+    if (tvActivated) return;
     tvActivated = true;
+    // Automatically request fullscreen on first interaction (fails silently if blocked)
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
     const bgVideo = document.getElementById("bg-video");
     if (bgVideo && bgVideo.getAttribute("src")) bgVideo.play().catch(() => {});
     syncPlaybackFromSnapshot();
     startPositionReporter();
+  }
+
+  const btnActivateTv = document.getElementById("btn-activate-tv");
+  if (btnActivateTv) {
+    btnActivateTv.addEventListener("click", activateTvScreen);
+  }
+
+  // Smart TV remote support: pressing Enter / OK / Space activates sound or unblocks audio
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " " && e.keyCode !== 13 && e.keyCode !== 23) return;
+    const modal = document.getElementById("permissions-modal");
+    if (modal && modal.classList.contains("is-active")) {
+      e.preventDefault();
+      activateTvScreen();
+      return;
+    }
+    if (btnUnblock && btnUnblock.style.display !== "none") {
+      e.preventDefault();
+      btnUnblock.click();
+    }
   });
 
   document.getElementById("btn-fullscreen").addEventListener("click", () => {
