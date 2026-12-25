@@ -188,7 +188,13 @@ def test_external_search_and_quota_exhaustion(app, client):
         assert response.status_code == 201, response.get_data(as_text=True)[:300]
         mock_get.reset_mock()
         with session_scope() as db:
-            assert db.query(SongVersion).filter_by(youtube_video_id="extVid00001").count() == 1
+            version = db.query(SongVersion).filter_by(youtube_video_id="extVid00001").one()
+            song = db.get(Song, version.song_id)
+            assert song.curation_status == "pending"
+            assert all(row["video_id"] != "extVid00001" for row in search_catalog(db, "Garcom")["results"])
+            # Simulate the curator approving the queued title, without another API request.
+            song.curation_status = "approved"
+            db.flush()
             # Local catalog STILL works even when search quota is exhausted!
             local = search_catalog(db, "Garcom")
             assert any(s["video_id"] == "extVid00001" for s in local["results"])

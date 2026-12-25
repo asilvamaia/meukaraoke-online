@@ -205,6 +205,11 @@ class RateLimiter:
             except Exception:
                 self._redis = None
 
+    @property
+    def redis_connected(self) -> bool:
+        """Whether the initial Redis ping succeeded."""
+        return self._redis is not None
+
     def allow(self, key: str, limit: int, window_seconds: int) -> bool:
         if limit <= 0:
             return True
