@@ -43,9 +43,9 @@ from pikaraoke.services.catalog_service import (
 YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
 ISO_DURATION_RE = re.compile(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
 
-# Query deduplication cache for external search: {(q_lower, non_karaoke): (expires_at, [video_ids])}
+# Query deduplication cache for external search: {(q_lower, non_karaoke): (expires_at, [search_items])}
 _query_cache_lock = threading.Lock()
-_query_cache: dict[tuple[str, bool], tuple[float, list[str]]] = {}
+_query_cache: dict[tuple[str, bool], tuple[float, list[dict[str, Any]]]] = {}
 QUERY_CACHE_TTL_S = 300
 
 # Single-flight lock per video_id so concurrent users do not duplicate videos.list validations
@@ -322,31 +322,18 @@ class YouTubeService:
                 "quota_warning": "A chave YOUTUBE_API_KEY não está configurada no servidor. Você pode usar o catálogo local ou colar um link direto do YouTube.",
             }
 
-        # Deduplicate repeated identical external queries for 5 min
+        # Deduplicate repeated identical external queries for 5 min (in-memory only, no catalog write)
         cache_key = (clean_q.lower(), include_non_karaoke)
         now_ts = time.time()
         with _query_cache_lock:
             cached = _query_cache.get(cache_key)
-            if cached and cached[0] > now_ts:
-                vids = cached[1]
-                versions = (
-                    db.execute(
-                        select(SongVersion).where(
-                            SongVersion.youtube_video_id.in_(vids),
-                            SongVersion.embeddable.is_(True),
-                            SongVersion.availability_status == "available",
-                        )
-                    )
-                    .scalars()
-                    .all()
-                )
-                if versions:
-                    record_quota_usage(db, cache_hits=1)
-                    return {
-                        "results": [self._version_to_search_item(v) for v in versions],
-                        "source": "youtube_cache",
-                        "quota_warning": None,
-                    }
+            if cached and cached[0] > now_ts and cached[1]:
+                record_quota_usage(db, cache_hits=1)
+                return {
+                    "results": list(cached[1]),
+                    "source": "youtube_cache",
+                    "quota_warning": None,
+                }
 
         if not try_reserve_search_quota(db, self.cfg):
             return {
@@ -387,39 +374,73 @@ class YouTubeService:
             for it in data.get("items", [])
             if isinstance(it.get("id"), dict) and it["id"].get("videoId")
         ]
-        # Organic growth: mark non-karaoke searches as pending_review unless auto-approved karaoke
-        curation = "approved" if (self.cfg.catalog_auto_import_enabled and not include_non_karaoke) else "pending"
-        batch_res = self.fetch_videos_batch(
-            db,
-            video_ids,
-            source="youtube_api",
-            genre=genre,
-            curation_status=curation,
-        )
-        valid_versions = [
-            v
-            for vid in video_ids
-            if (v := batch_res["found"].get(vid)) is not None
-            and v.embeddable
-            and v.availability_status == "available"
-        ]
+        # Fetch video details in-memory ONLY (do NOT save to catalog until user adds to queue)
+        items_by_id: dict[str, dict[str, Any]] = {}
+        if video_ids:
+            try:
+                vdata = self._request_json(
+                    "videos",
+                    {"part": "snippet,contentDetails,status", "id": ",".join(video_ids[:50])},
+                )
+                record_quota_usage(db, units=1, video_calls=1)
+                for vitem in vdata.get("items", []):
+                    vid = vitem.get("id")
+                    if not vid:
+                        continue
+                    status = vitem.get("status", {})
+                    snippet = vitem.get("snippet", {})
+                    content = vitem.get("contentDetails", {})
+                    privacy = status.get("privacyStatus", "public")
+                    embeddable = bool(status.get("embeddable", True)) and privacy != "private"
+                    if not embeddable:
+                        continue
+                    thumbs = snippet.get("thumbnails", {})
+                    thumb_url = (
+                        thumbs.get("high", {}).get("url")
+                        or thumbs.get("medium", {}).get("url")
+                        or f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg"
+                    )
+                    dur_s = parse_iso8601_duration(content.get("duration"))
+                    title = sanitize_text(snippet.get("title") or vid, 200)
+                    channel = sanitize_text(snippet.get("channelTitle") or "", 140)
+                    vtype = detect_version_type(title)
+                    items_by_id[vid] = {
+                        "song_id": None,
+                        "video_id": vid,
+                        "title": title,
+                        "display_title": title,
+                        "artist": channel,
+                        "channel_title": channel,
+                        "duration_seconds": dur_s,
+                        "duration_formatted": format_duration(dur_s),
+                        "thumbnail_url": thumb_url,
+                        "version_type": vtype,
+                        "version_label": "YouTube",
+                        "versions": [],
+                        "versions_count": 1,
+                    }
+            except Exception as exc:
+                logging.warning("YouTube videos.list in-memory lookup failed: %s", exc)
+                record_quota_usage(db, api_errors=1)
+
+        valid_items = [items_by_id[vid] for vid in video_ids if vid in items_by_id]
         # Prefer standard karaoke track lengths (45s..12min) over hour-long compilations
-        short_versions = [
-            v
-            for v in valid_versions
-            if v.duration_seconds is None or (45 <= v.duration_seconds <= 720)
+        short_items = [
+            it
+            for it in valid_items
+            if it["duration_seconds"] is None or (45 <= it["duration_seconds"] <= 720)
         ]
-        ordered_versions = short_versions if short_versions else valid_versions
+        ordered_items = short_items if short_items else valid_items
         with _query_cache_lock:
             _query_cache[cache_key] = (
                 now_ts + QUERY_CACHE_TTL_S,
-                [v.youtube_video_id for v in ordered_versions],
+                ordered_items,
             )
             if len(_query_cache) > 500:
                 _query_cache.clear()
 
         return {
-            "results": [self._version_to_search_item(v) for v in ordered_versions],
+            "results": ordered_items,
             "source": "youtube_api",
             "quota_warning": None,
         }
