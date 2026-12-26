@@ -410,6 +410,10 @@
           <form method="post" action="{{ url_for('platform_admin.catalog_edit', song_id=song.id) }}" style="display:inline;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="curation_status" value="approved">
+            <input type="hidden" name="return_to" value="catalog">
+            <input type="hidden" name="status" value="{{ status }}">
+            <input type="hidden" name="q" value="{{ q }}">
+            <input type="hidden" name="page" value="{{ page }}">
             <button type="submit" class="button is-small is-success is-light">Aprovar</button>
           </form>
           {% endif %}
@@ -417,6 +421,10 @@
           <form method="post" action="{{ url_for('platform_admin.catalog_edit', song_id=song.id) }}" style="display:inline;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="curation_status" value="blocked">
+            <input type="hidden" name="return_to" value="catalog">
+            <input type="hidden" name="status" value="{{ status }}">
+            <input type="hidden" name="q" value="{{ q }}">
+            <input type="hidden" name="page" value="{{ page }}">
             <button type="submit" class="button is-small is-warning is-light">Bloquear</button>
           </form>
           {% endif %}

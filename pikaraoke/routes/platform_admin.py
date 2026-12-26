@@ -644,6 +644,16 @@ def catalog_edit(song_id: str):
         song.updated_at = utcnow()
     if request.is_json:
         return jsonify({"ok": True})
+    if (data or {}).get("return_to") == "catalog":
+        ret_status = str((data or {}).get("status", "all")).strip().lower()
+        ret_q = str((data or {}).get("q", "")).strip()
+        try:
+            ret_page = max(1, int((data or {}).get("page", 1)))
+        except (TypeError, ValueError):
+            ret_page = 1
+        return redirect(
+            url_for("platform_admin.catalog_list", status=ret_status, q=ret_q, page=ret_page)
+        )
     return redirect(url_for("platform_admin.dashboard") + "#catalogo")
 
 
@@ -678,6 +688,16 @@ def catalog_block_version(version_id: str):
                 ref.is_embeddable = False
     if request.is_json:
         return jsonify({"ok": True})
+    if (data or {}).get("return_to") == "catalog":
+        ret_status = str((data or {}).get("status", "all")).strip().lower()
+        ret_q = str((data or {}).get("q", "")).strip()
+        try:
+            ret_page = max(1, int((data or {}).get("page", 1)))
+        except (TypeError, ValueError):
+            ret_page = 1
+        return redirect(
+            url_for("platform_admin.catalog_list", status=ret_status, q=ret_q, page=ret_page)
+        )
     return redirect(url_for("platform_admin.dashboard") + "#catalogo")
 
 
