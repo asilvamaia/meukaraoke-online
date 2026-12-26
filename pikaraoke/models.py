@@ -263,7 +263,7 @@ class RoomPreference(Base):
     room_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("rooms.id", ondelete="CASCADE"), primary_key=True
     )
-    limit_user_songs_by: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    limit_user_songs_by: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
     enable_fair_queue: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     autoplay: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     disable_score: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

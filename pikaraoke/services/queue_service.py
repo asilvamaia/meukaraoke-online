@@ -125,17 +125,15 @@ def enqueue_song(
         ):
             return False, f"Esta música já está na fila ou tocando: {song_ref.title}", None
 
-        # Per-user limit check (hosts/KJs exempt only when queueing for someone else)
+        # Per-user limit check (max songs in the queue per singer)
         limit = prefs.limit_user_songs_by if prefs else 0
         if limit > 0:
             singer_lower = effective_singer.lower()
             count = sum(1 for q in queued_items if q.singer_name.lower() == singer_lower)
-            if state and state.is_playing and (state.singer_name or "").lower() == singer_lower:
-                count += 1
             if count >= limit:
                 return (
                     False,
-                    f"Limite de {limit} música(s) por participante na fila atingido!",
+                    f"Limite de {limit} música(s) na fila por participante atingido! Aguarde sua vez para adicionar outra.",
                     None,
                 )
 
