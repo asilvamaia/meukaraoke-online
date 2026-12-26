@@ -963,7 +963,7 @@ def catalog_list():
             )
 
         if status == "pending":
-            stmt = stmt.where(Song.curation_status == "pending_review")
+            stmt = stmt.where(Song.curation_status.in_(("pending", "pending_review")))
         elif status == "available":
             stmt = stmt.where(
                 Song.versions.any(

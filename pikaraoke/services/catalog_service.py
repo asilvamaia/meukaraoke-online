@@ -791,7 +791,7 @@ def get_catalog_metrics(db: Session) -> dict[str, Any]:
         )
     ).scalar_one()
     pending = db.execute(
-        select(func.count(Song.id)).where(Song.curation_status == "pending")
+        select(func.count(Song.id)).where(Song.curation_status.in_(("pending", "pending_review")))
     ).scalar_one()
     recently_updated = db.execute(
         select(func.count(SongVersion.id)).where(

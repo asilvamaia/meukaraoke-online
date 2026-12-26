@@ -370,7 +370,7 @@
               <span class="tag is-small is-warning is-light">Expirada</span>
             {% endif %}
             {% endif %}
-            {% if song.curation_status == 'pending_review' %}
+            {% if song.curation_status in ('pending', 'pending_review') %}
               <span class="tag is-small is-info is-light">Pendente</span>
             {% elif song.curation_status == 'blocked' %}
               <span class="tag is-small is-danger">Bloqueada</span>
