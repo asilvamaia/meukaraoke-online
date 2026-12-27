@@ -269,14 +269,27 @@
     </div>
 
     {% if fixed_test_room %}
-    <!-- SALA FIXA DE TESTES (PERMANENTE) -->
+    <!-- SALA FIXA DE TESTES (ATIVÁVEL / DESATIVÁVEL) -->
     <div id="sala-testes" class="box p-4 mb-4">
       <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap mb-3" style="gap: 0.5rem;">
         <div class="is-flex is-align-items-center" style="gap: 0.5rem;">
           <h2 class="title is-5 mb-0"><i class="ph ph-flask mr-1 has-text-info"></i> Sala Fixa de Testes</h2>
-          <span class="tag is-success is-light is-small has-text-weight-bold">🔒 Permanente (nunca expira)</span>
+          {% if fixed_test_room.is_active %}
+            <span class="tag is-success is-light is-small has-text-weight-bold">🟢 Ativa</span>
+          {% else %}
+            <span class="tag is-warning is-light is-small has-text-weight-bold">⏸ Desativada</span>
+          {% endif %}
         </div>
         <div class="buttons are-small mb-0">
+          <form method="post" action="{{ url_for('platform_admin.toggle_fixed_test') }}" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="action" value="{{ 'disable' if fixed_test_room.is_active else 'enable' }}">
+            <button type="submit" class="button {% if fixed_test_room.is_active %}is-danger is-light{% else %}is-success{% endif %} has-text-weight-bold">
+              <span class="icon"><i class="ph {{ 'ph-power' if fixed_test_room.is_active else 'ph-play-circle' }}"></i></span>
+              <span>{{ 'Desativar' if fixed_test_room.is_active else 'Ativar Sala' }}</span>
+            </button>
+          </form>
+          {% if fixed_test_room.is_active %}
           <form method="post" action="{{ url_for('platform_admin.open_fixed_test_host') }}" target="_blank" style="display:inline;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button type="submit" class="button is-warning has-text-weight-bold">
@@ -298,6 +311,7 @@
               <span>Limpar fila/histórico</span>
             </button>
           </form>
+          {% endif %}
         </div>
       </div>
 

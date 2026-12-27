@@ -114,38 +114,52 @@ def dashboard():
         session["mko_platform_csrf"] = secrets.token_urlsafe(24)
 
     with session_scope() as db:
-        fixed_info = ensure_fixed_test_room(db, cfg)
-        fixed_room = fixed_info["room"]
-        fixed_participants = db.execute(
-            select(func.count(Participant.id)).where(
-                Participant.room_id == fixed_room.id,
-                Participant.is_banned.is_(False),
-            )
-        ).scalar_one()
-        fixed_queue = db.execute(
-            select(func.count(QueueItem.id)).where(
-                QueueItem.room_id == fixed_room.id,
-                QueueItem.status == "queued",
-            )
-        ).scalar_one()
+        from pikaraoke.services.room_service import (
+            derive_fixed_test_host_code,
+            derive_fixed_test_tv_pin,
+        )
+        from pikaraoke.security import sanitize_room_code
+
+        fixed_code = sanitize_room_code(cfg.fixed_test_room_code) or "TESTE1"
+        fixed_name = (cfg.fixed_test_room_name or "Sala Fixa de Testes")[:80]
+        fixed_room = db.execute(select(Room).where(Room.code == fixed_code)).scalar_one_or_none()
+        fixed_is_active = bool(fixed_room and fixed_room.status == "active")
+        if fixed_room is not None:
+            fixed_participants = db.execute(
+                select(func.count(Participant.id)).where(
+                    Participant.room_id == fixed_room.id,
+                    Participant.is_banned.is_(False),
+                )
+            ).scalar_one()
+            fixed_queue = db.execute(
+                select(func.count(QueueItem.id)).where(
+                    QueueItem.room_id == fixed_room.id,
+                    QueueItem.status == "queued",
+                )
+            ).scalar_one()
+        else:
+            fixed_participants = 0
+            fixed_queue = 0
+        fixed_room_id = fixed_room.id if fixed_room is not None else None
         base_url = cfg.public_base_url or request.url_root.rstrip("/")
         fixed_test_room = {
-            "id": fixed_room.id,
-            "code": fixed_info["code"],
-            "name": fixed_info["name"],
-            "tv_pin": fixed_info["tv_pin"],
-            "host_code": fixed_info["host_code"],
-            "join_url": f"{base_url}/festa/{fixed_info['code']}",
-            "tv_connect_url": f"{base_url}/tv?codigo={fixed_info['code']}",
-            "tv_url": f"{base_url}/tv/{fixed_info['code']}",
+            "id": fixed_room_id,
+            "code": fixed_code,
+            "name": fixed_name,
+            "tv_pin": derive_fixed_test_tv_pin(cfg),
+            "host_code": derive_fixed_test_host_code(cfg),
+            "join_url": f"{base_url}/festa/{fixed_code}",
+            "tv_connect_url": f"{base_url}/tv?codigo={fixed_code}",
+            "tv_url": f"{base_url}/tv/{fixed_code}",
             "participants_count": int(fixed_participants),
             "queue_count": int(fixed_queue),
+            "is_active": fixed_is_active,
         }
 
         active_rooms = (
             db.execute(
                 select(Room)
-                .where(Room.status == "active", Room.id != fixed_room.id)
+                .where(Room.status == "active", Room.code != fixed_code)
                 .order_by(Room.last_activity_at.desc())
                 .limit(100)
             )
@@ -157,12 +171,14 @@ def dashboard():
             .join(Room, Room.id == Participant.room_id)
             .where(
                 Room.status == "active",
-                Room.id != fixed_room.id,
+                Room.code != fixed_code,
                 Participant.is_banned.is_(False),
             )
         ).scalar_one()
         total_songs_played = db.execute(
-            select(func.count(PlayHistory.id)).where(PlayHistory.room_id != fixed_room.id)
+            select(func.count(PlayHistory.id))
+            .join(Room, Room.id == PlayHistory.room_id)
+            .where(Room.code != fixed_code)
         ).scalar_one()
         catalog_count = db.execute(select(func.count(SongReference.video_id))).scalar_one()
         quota_data = get_quota_status(db, cfg)
@@ -516,6 +532,43 @@ def terminate_room(room_id: str):
                         "room_closed",
                         {"message": "Esta sala foi encerrada pela administração da plataforma."},
                     )
+    return redirect(url_for("platform_admin.dashboard"))
+
+
+@bp.route("/test-room/toggle", methods=["POST"])
+def toggle_fixed_test():
+    err = _check_admin_and_csrf()
+    if err:
+        return err
+    from pikaraoke.models import PlaybackState
+    from pikaraoke.security import sanitize_room_code
+
+    cfg = current_app.config["APP_CONFIG"]
+    fixed_code = sanitize_room_code(cfg.fixed_test_room_code) or "TESTE1"
+    action = str(request.form.get("action", "")).strip().lower()
+    with session_scope() as db:
+        room = db.execute(select(Room).where(Room.code == fixed_code)).scalar_one_or_none()
+        if action == "disable" or (not action and room is not None and room.status == "active"):
+            if room is not None:
+                room.status = "closed"
+                room.closed_at = utcnow()
+                state = db.get(PlaybackState, room.id)
+                if state is not None:
+                    state.is_playing = False
+                    state.is_paused = False
+                    state.video_id = None
+                    state.title = None
+                    state.singer_name = None
+                socketio = current_app.config.get("SOCKETIO")
+                if socketio:
+                    broadcast_to_room(
+                        socketio,
+                        room.id,
+                        "room_snapshot",
+                        build_room_snapshot(db, room, None),
+                    )
+        else:
+            ensure_fixed_test_room(db, cfg)
     return redirect(url_for("platform_admin.dashboard"))
 
 
