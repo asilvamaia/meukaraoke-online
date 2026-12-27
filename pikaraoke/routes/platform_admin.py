@@ -1453,6 +1453,74 @@ def intelligence_dashboard():
             .all()
         )
 
+        # Rooms created in the last 30 days (with start/end, songs played, and at least 2 participants)
+        from datetime import timedelta, timezone
+        from pikaraoke.models import PlayHistory
+
+        brt = timezone(timedelta(hours=-3))
+        cutoff_30d = utcnow() - timedelta(days=30)
+
+        def _fmt_brt(dt):
+            if not dt:
+                return None
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt.astimezone(brt).strftime("%d/%m %H:%M")
+
+        recent_room_rows = (
+            db.execute(
+                select(Room)
+                .options(selectinload(Room.participants))
+                .where(Room.created_at >= cutoff_30d)
+                .order_by(Room.created_at.desc())
+                .limit(200)
+            )
+            .scalars()
+            .all()
+        )
+        play_counts_map: dict[str, int] = {}
+        if recent_room_rows:
+            room_ids = [r.id for r in recent_room_rows]
+            for rid, cnt in db.execute(
+                select(PlayHistory.room_id, func.count(PlayHistory.id))
+                .where(PlayHistory.room_id.in_(room_ids))
+                .group_by(PlayHistory.room_id)
+            ).all():
+                play_counts_map[rid] = int(cnt or 0)
+
+        recent_rooms = []
+        for r in recent_room_rows:
+            parts_sorted = sorted(
+                r.participants or [],
+                key=lambda p: (0 if p.role == "host" else 1, p.joined_at or r.created_at),
+            )
+            names = [p.nickname for p in parts_sorted if (p.nickname or "").strip()]
+            shown_names = names[:2]
+            extra_count = max(0, len(names) - 2)
+            if r.closed_at:
+                end_label = _fmt_brt(r.closed_at)
+                end_approx = False
+            elif r.status == "active":
+                end_label = "Em andamento"
+                end_approx = False
+            else:
+                end_label = _fmt_brt(r.last_activity_at) or "—"
+                end_approx = True
+            recent_rooms.append(
+                {
+                    "name": r.name,
+                    "code": r.code,
+                    "status": r.status,
+                    "started_at": _fmt_brt(r.created_at) or "—",
+                    "ended_at": end_label,
+                    "end_approx": end_approx,
+                    "songs_played": play_counts_map.get(r.id, 0),
+                    "participant_count": len(names),
+                    "sample_participants": ", ".join(shown_names) if shown_names else "—",
+                    "extra_participants": extra_count,
+                }
+            )
+
     if "mko_platform_csrf" not in session:
         session["mko_platform_csrf"] = secrets.token_hex(16)
 
@@ -1477,6 +1545,7 @@ def intelligence_dashboard():
         demands=demands,
         quality_versions=quality_versions,
         feedbacks=feedbacks,
+        recent_rooms=recent_rooms,
         feature_flags=feature_flags,
     )
 

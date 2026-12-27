@@ -150,6 +150,67 @@
       <div class="column is-2-desktop is-4-mobile"><div class="pi-kpi"><p class="is-size-7 pi-muted">Alertas Ativos</p><p class="title is-4 mb-0">{{ analytics.active_alerts }}</p></div></div>
     </div>
 
+    <!-- Festas Criadas (Últimos 30 dias) -->
+    <div class="pi-card" id="festas-30d">
+      <div class="is-flex is-justify-content-space-between is-align-items-center is-flex-wrap-wrap mb-3" style="gap: 0.5rem;">
+        <h2 class="title is-5 mb-0"><i class="ph ph-confetti mr-1"></i> Festas Criadas — Últimos 30 dias ({{ recent_rooms | length }})</h2>
+        <span class="is-size-7 pi-muted">Horário de Brasília (UTC-3)</span>
+      </div>
+      {% if not recent_rooms %}
+        <p class="is-size-7 pi-muted">Nenhuma festa criada nos últimos 30 dias.</p>
+      {% else %}
+      <div class="table-container">
+        <table class="table is-fullwidth is-size-7 pi-table">
+          <thead>
+            <tr>
+              <th>Festa</th>
+              <th class="pi-num">Início</th>
+              <th class="pi-num">Fim</th>
+              <th class="pi-num">Músicas Tocadas</th>
+              <th>Participantes</th>
+              <th class="pi-num">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for rm in recent_rooms %}
+            <tr>
+              <td>
+                <strong>{{ rm.name }}</strong>
+                <span class="tag is-small ml-1" style="font-family: monospace;">{{ rm.code }}</span>
+              </td>
+              <td class="pi-num">{{ rm.started_at }}</td>
+              <td class="pi-num">
+                {% if rm.ended_at == 'Em andamento' %}
+                  <span class="tag is-small is-success is-light">Em andamento</span>
+                {% elif rm.end_approx %}
+                  <span title="Última atividade registrada (não encerrada manualmente)">~ {{ rm.ended_at }}</span>
+                {% else %}
+                  {{ rm.ended_at }}
+                {% endif %}
+              </td>
+              <td class="pi-num"><strong>{{ rm.songs_played }}</strong></td>
+              <td>
+                <span>{{ rm.sample_participants }}</span>
+                {% if rm.extra_participants > 0 %}
+                  <span class="pi-muted">(+{{ rm.extra_participants }})</span>
+                {% endif %}
+                {% if rm.participant_count > 0 %}
+                  <span class="tag is-small ml-1">{{ rm.participant_count }} total</span>
+                {% endif %}
+              </td>
+              <td class="pi-num">
+                <span class="tag is-small {% if rm.status == 'active' %}is-success is-light{% elif rm.status == 'closed' %}is-light{% else %}is-warning is-light{% endif %}">
+                  {{ 'Ativa' if rm.status == 'active' else ('Encerrada' if rm.status == 'closed' else ('Expirada' if rm.status == 'expired' else rm.status)) }}
+                </span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </div>
+
     <!-- Alertas Administrativos -->
     <div class="pi-card" id="alertas">
       <h2 class="title is-5 mb-3"><i class="ph ph-bell-ringing mr-1"></i> Central de Alertas ({{ alerts | length }})</h2>
