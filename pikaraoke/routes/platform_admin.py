@@ -1471,7 +1471,11 @@ def intelligence_dashboard():
             db.execute(
                 select(Room)
                 .options(selectinload(Room.participants))
-                .where(Room.created_at >= cutoff_30d)
+                .where(
+                    Room.created_at >= cutoff_30d,
+                    Room.code != "TESTE1",
+                    ~Room.name.ilike("%sala fixa%"),
+                )
                 .order_by(Room.created_at.desc())
                 .limit(200)
             )
