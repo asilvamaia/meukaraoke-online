@@ -7,6 +7,12 @@
   <meta name="google-adsense-account" content="ca-pub-5682749388736378">
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5682749388736378"
      crossorigin="anonymous"></script>
+  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MVK2HBT6"></script>
+  <script nonce="{{ csp_nonce }}">
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+  </script>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/microphone.png') }}">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=DM+Sans:wght@400..700&display=swap">
   <link rel="stylesheet" href="{{ url_for('static', filename='bulma.min.css') }}">

@@ -256,6 +256,7 @@ def apply_security_headers(response: Response) -> Response:
     csp = (
         "default-src 'self'; "
         f"script-src 'self' 'nonce-{nonce}' https://www.youtube.com https://s.ytimg.com "
+        "https://www.googletagmanager.com "
         "https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net "
         "https://adservice.google.com https://tpc.googlesyndication.com "
         "https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google; "
@@ -266,7 +267,9 @@ def apply_security_headers(response: Response) -> Response:
         "https://googleads.g.doubleclick.net https://tpc.googlesyndication.com "
         "https://*.googlesyndication.com https://*.doubleclick.net https://www.google.com "
         "https://ep2.adtrafficquality.google; "
-        "connect-src 'self' ws: wss: https://pagead2.googlesyndication.com "
+        "connect-src 'self' ws: wss: https://www.googletagmanager.com "
+        "https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com "
+        "https://pagead2.googlesyndication.com "
         "https://googleads.g.doubleclick.net https://adservice.google.com "
         "https://ep1.adtrafficquality.google https://ep2.adtrafficquality.google https://*.google.com; "
         "media-src 'self' blob:;"
