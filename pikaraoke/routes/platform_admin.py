@@ -823,11 +823,11 @@ def catalog_import_channel():
     url = str((data or {}).get("channel_url", "")).strip()
     genre = sanitize_text((data or {}).get("genre"), 60) or None
     try:
-        top_n = max(1, min(200, int((data or {}).get("top_n", 50))))
+        top_n = max(1, min(500, int((data or {}).get("top_n", 50))))
     except (TypeError, ValueError):
         top_n = 50
     try:
-        scan_limit = max(top_n, min(500, int((data or {}).get("scan_limit", 250))))
+        scan_limit = max(top_n, min(1000, int((data or {}).get("scan_limit", 500))))
     except (TypeError, ValueError):
         scan_limit = 250
     with session_scope() as db:
@@ -920,7 +920,7 @@ def catalog_sync_source():
         if source_type == "playlist":
             imp = yt.import_playlist(db, source_ref)
         else:
-            imp = yt.import_channel_popular(db, source_ref, top_n=100)
+            imp = yt.import_channel_popular(db, source_ref, top_n=500, scan_limit=1000)
         res = {
             "ok": imp.status == "completed",
             "imported_count": imp.imported_count,

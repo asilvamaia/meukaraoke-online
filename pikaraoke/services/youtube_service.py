@@ -639,7 +639,7 @@ class YouTubeService:
         playlist_url: str,
         *,
         genre: str | None = None,
-        max_pages: int = 3,
+        max_pages: int = 10,
         existing_import_id: str | None = None,
     ) -> CatalogImport:
         """Import and batch-validate a YouTube playlist into the catalog with pause/resume."""
@@ -751,8 +751,8 @@ class YouTubeService:
             db.flush()
             return imp
 
-        top_n = max(1, min(200, int(top_n)))
-        scan_limit = max(top_n, min(500, int(scan_limit)))
+        top_n = max(1, min(500, int(top_n)))
+        scan_limit = max(top_n, min(1000, int(scan_limit)))
 
         try:
             kind, value = ref
